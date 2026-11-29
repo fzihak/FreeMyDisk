@@ -26,6 +26,17 @@ This guide shows how to free space inside Docker and WSL, and then how to compac
 
 > **The short answer** First free space inside: `docker system prune` and `docker builder prune` for Docker, and `sudo apt clean` plus removing old files inside WSL. Then run `wsl --shutdown` and compact the virtual disk with `Optimize-VHD` (Windows Pro) or `diskpart` (any edition). Both steps are needed: pruning alone doesn't shrink the file.
 
+## The whole process at a glance
+
+1. **Measure**: find the `.vhdx` files and run `docker system df`.
+2. **Prune Docker**: `docker system prune` and `docker builder prune`. Keep volumes unless you have backed them up.
+3. **Clean inside WSL**: package caches, old projects and dependency folders.
+4. **Shut down**: quit Docker Desktop and run `wsl --shutdown`.
+5. **Compact**: `Optimize-VHD` on Windows Pro, or `diskpart` on any edition.
+6. **Prevent**: cap Docker's disk size and move big disks to another drive.
+
+The rest of this guide walks through each step, with the exact commands and the mistakes to avoid.
+
 ## Why the space doesn't come back
 
 Docker Desktop and every WSL 2 distribution keep their files in a `.vhdx` virtual disk on your Windows drive. When you pull an image or install a package, the disk file grows to make room. When you delete something, Linux marks the space as free inside the disk, but the `.vhdx` file on Windows keeps its size.
