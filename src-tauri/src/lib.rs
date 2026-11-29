@@ -845,18 +845,26 @@ async fn retry_failed_trash(app: AppHandle, path: String) -> Result<DisposalItem
     let journal = get_journal(&app)?;
     let failed_trash = app.state::<FailedTrashRegistry>().inner().clone();
     let lock_dir = get_lock_dir(&app)?;
+    let pb = PathBuf::from(&path);
+    // Same rule as force_delete_permanently: only items whose trash failed.
+    if !failed_trash.contains(&pb) {
+        return Err(
+            "Retry is only available for items that could not be moved to the Recycle Bin."
+                .to_string(),
+        );
+    }
     let res = tauri::async_runtime::spawn_blocking(move || {
         let platform = get_platform();
 
-        let pb = PathBuf::from(&path);
-        let size = pb.metadata().map(|m| m.len()).unwrap_or(0);
+        let is_dir = pb.symlink_metadata().map(|m| m.is_dir()).unwrap_or(false);
+        let size = freemydisk_core::cleanup::disposal::measure_size(&pb);
         let canon = freemydisk_core::shared::paths::normalize_path(&pb);
 
         let item = freemydisk_core::cleanup::plan::CleanupPlanItem {
             original_path: pb,
             canonical_path: canon,
             size_bytes: size,
-            is_dir: false,
+            is_dir,
             matched_rules: vec!["retry_trash".to_string()],
             default_action: "trash".to_string(),
             verified_rebuildable: false,

@@ -362,7 +362,8 @@ fn push_unprotected(template: &CleanupPlanItem, path: &Path, out: &mut Vec<Clean
     }
 }
 
-fn measure_size(path: &Path) -> u64 {
+/// Bytes held by `path`: the file size, or the sum of the files in a folder.
+pub fn measure_size(path: &Path) -> u64 {
     if path.is_dir() {
         walkdir::WalkDir::new(path)
             .min_depth(1)

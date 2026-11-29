@@ -253,3 +253,15 @@ fn test_partial_permanent_delete_is_not_reported_as_success() {
     );
     assert!(locked_path.exists());
 }
+
+#[test]
+fn test_measure_size_counts_every_file_in_a_folder() {
+    use freemydisk_core::cleanup::disposal::measure_size;
+    let temp = tempdir().unwrap();
+    let sub = temp.path().join("dir");
+    fs::create_dir_all(sub.join("inner")).unwrap();
+    fs::write(sub.join("a.bin"), vec![0u8; 100]).unwrap();
+    fs::write(sub.join("inner").join("b.bin"), vec![0u8; 50]).unwrap();
+    assert_eq!(measure_size(&sub), 150);
+    assert_eq!(measure_size(&sub.join("a.bin")), 100);
+}
