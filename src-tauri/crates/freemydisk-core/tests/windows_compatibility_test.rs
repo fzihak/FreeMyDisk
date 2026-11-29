@@ -136,10 +136,14 @@ impl PlatformFilesystem for MockCloudSyncPlatform {
         Ok(path == self.cloud_file)
     }
 
-    fn get_file_identity(&self, _path: &Path) -> Result<FileIdentity, PlatformError> {
+    fn get_file_identity(&self, path: &Path) -> Result<FileIdentity, PlatformError> {
+        // Each path is its own physical file, as on a real disk.
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        path.hash(&mut hasher);
         Ok(FileIdentity {
             device_id: 1,
-            file_index: 100,
+            file_index: hasher.finish(),
             link_count: 1,
             is_reparse_or_symlink: false,
         })
