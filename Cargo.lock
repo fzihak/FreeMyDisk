@@ -1341,7 +1341,7 @@ dependencies = [
 
 [[package]]
 name = "freemydisk"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "dunce",
  "freemydisk-core",
@@ -1362,7 +1362,7 @@ dependencies = [
 
 [[package]]
 name = "freemydisk-cli"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "clap",
  "colored",
@@ -1375,7 +1375,7 @@ dependencies = [
 
 [[package]]
 name = "freemydisk-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "blake3",
  "dunce",
@@ -1398,7 +1398,7 @@ dependencies = [
 
 [[package]]
 name = "freemydisk-elevated"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "freemydisk-platform",
  "serde",
@@ -1408,7 +1408,7 @@ dependencies = [
 
 [[package]]
 name = "freemydisk-platform"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "dunce",
  "fs4",

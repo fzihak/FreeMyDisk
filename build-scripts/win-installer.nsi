@@ -4,7 +4,7 @@
 !include LogicLib.nsh
 
 !define APP_NAME "FreeMyDisk"
-!define APP_VERSION "1.0.0"
+!define APP_VERSION "1.0.1"
 !define APP_PUBLISHER "Foysal Zihak"
 !define APP_EXE "FreeMyDisk.exe"
 

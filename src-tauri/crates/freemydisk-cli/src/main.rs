@@ -26,7 +26,7 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(name = "freemydisk")]
 #[command(author = "FreeMyDisk Team")]
-#[command(version = "1.0.0")]
+#[command(version = env!("CARGO_PKG_VERSION"))]
 #[command(
     about = "FreeMyDisk Headless CLI — High-performance disk analysis and safe cleanup",
     long_about = None
