@@ -168,9 +168,10 @@ impl<V: Fn(DiscoveredFile) + Sync> Walk<'_, V> {
                 &self.large_fetch,
                 |entry| {
                     count += 1;
-                    // Symlinks and junctions are not followed, so the scan never
-                    // leaves its roots or loops.
-                    if entry.is_reparse {
+                    // Symlinks, junctions and reparse folders are not followed, so
+                    // the scan never leaves its roots or loops. Reparse files that
+                    // hold their own data (OneDrive, WOF-compressed) are reported.
+                    if entry.is_link() || (entry.is_dir && entry.is_reparse) {
                         return;
                     }
                     let path = dir.join(&entry.name);

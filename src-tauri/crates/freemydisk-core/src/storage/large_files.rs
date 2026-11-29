@@ -96,7 +96,12 @@ impl LargeFilesScanner {
                     &exclusions,
                     cancel,
                     &progress,
-                    |f| found.lock().push(f),
+                    // Online-only cloud files take no local space.
+                    |f| {
+                        if !f.is_cloud_placeholder {
+                            found.lock().push(f)
+                        }
+                    },
                 )
             },
             || {

@@ -90,6 +90,8 @@ pub struct FastDirEntry {
     pub is_dir: bool,
     /// Symlink, junction, or other reparse point (cloud files included).
     pub is_reparse: bool,
+    /// Reparse tag (`IO_REPARSE_TAG_*`) when `is_reparse` is set, else 0.
+    pub reparse_tag: u32,
     /// Raw `FILE_ATTRIBUTE_*` flags.
     pub attributes: u32,
     /// Last write time as a FILETIME: 100 ns ticks since 1601-01-01 UTC.
@@ -106,6 +108,14 @@ impl FastDirEntry {
         self.last_write_filetime
             .saturating_sub(FILETIME_UNIX_EPOCH)
             .saturating_mul(100)
+    }
+
+    /// True for symlinks, junctions and other name-surrogate reparse points, which
+    /// point at another path. Cloud (OneDrive), WOF-compressed and dedup files are
+    /// reparse points too, but they hold their own data and are not links.
+    pub fn is_link(&self) -> bool {
+        const NAME_SURROGATE_BIT: u32 = 0x2000_0000;
+        self.is_reparse && self.reparse_tag & NAME_SURROGATE_BIT != 0
     }
 
     /// True for OneDrive and other cloud files whose data is not on disk; reading
@@ -168,6 +178,11 @@ where
                 },
                 is_dir,
                 is_reparse: attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0,
+                reparse_tag: if attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                    data.dwReserved0
+                } else {
+                    0
+                },
                 attributes,
                 last_write_filetime: (u64::from(data.ftLastWriteTime.dwHighDateTime) << 32)
                     | u64::from(data.ftLastWriteTime.dwLowDateTime),
@@ -263,6 +278,49 @@ where
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicBool;
+
+    fn reparse_file(tag: u32) -> FastDirEntry {
+        FastDirEntry {
+            name: OsString::from("f"),
+            size_bytes: 10,
+            is_dir: false,
+            is_reparse: true,
+            reparse_tag: tag,
+            attributes: FILE_ATTRIBUTE_REPARSE_POINT,
+            last_write_filetime: 0,
+        }
+    }
+
+    #[test]
+    fn only_name_surrogate_reparse_points_are_links() {
+        assert!(reparse_file(0xA000_000C).is_link(), "symlink");
+        assert!(reparse_file(0xA000_0003).is_link(), "junction");
+        assert!(!reparse_file(0x9000_001A).is_link(), "OneDrive file");
+        assert!(!reparse_file(0x8000_0017).is_link(), "WOF-compressed file");
+        assert!(!reparse_file(0x8000_0013).is_link(), "dedup file");
+    }
+
+    #[test]
+    fn junctions_are_listed_as_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("target");
+        std::fs::create_dir(&target).unwrap();
+        let ok = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(dir.path().join("j"))
+            .arg(&target)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        assert!(ok, "could not create test junction");
+
+        let mut entries = Vec::new();
+        win32_list_dir(dir.path(), &AtomicBool::new(true), |e| entries.push(e)).unwrap();
+        let j = entries.iter().find(|e| e.name == "j").unwrap();
+        assert!(j.is_link());
+        let t = entries.iter().find(|e| e.name == "target").unwrap();
+        assert!(!t.is_link());
+    }
 
     #[test]
     fn list_dir_reports_sizes_dirs_and_times() {
