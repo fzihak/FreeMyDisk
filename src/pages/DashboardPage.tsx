@@ -253,7 +253,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     let lockedBytes = 0;
     const lockedApps = new Set<string>();
     for (const r of ruleSummaries) {
-      if (r.rule_id === "windows_recycle_bin" || r.risk !== "safe") continue;
+      // Same set as Smart Select on the Cleanup page: only rules marked
+      // `default_selected` (regenerable junk). Models, chat data and package
+      // caches are never cleaned with one click.
+      if (r.rule_id === "windows_recycle_bin" || !r.default_selected) continue;
       if (r.total_bytes <= 0 && r.total_items <= 0) continue;
       if (r.is_locked_by_process) {
         lockedBytes += r.total_bytes;
