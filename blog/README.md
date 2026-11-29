@@ -22,7 +22,18 @@ Anyone can write an article or fix one. Please read the rules below first.
    | `updated` | no | `2026-12-10` | Set it when you change an article's facts |
    | `featured` | no | `true` | Maintainers only: the big card on `/blog` |
    | `draft` | no | `true` | Keeps the article off the site |
-   | `cover` | no | `"/blog/media/my-cover.png"` | Image for social previews |
+   | `cover` | no | `"/blog/media/my-cover.jpg"` | 1200×630 image shown at the top of the article, on the blog index and in social previews. Use JPG or PNG |
+   | `coverAlt` | no | `"Disk Cleanup options with risk labels"` | Describes the cover for screen readers and social previews |
+   | `keywords` | no | `["clear windows update cache"]` | Search phrases the article answers |
+   | `faq` | no | see below | Questions and short answers, shown at the end of the article and published as FAQ structured data |
+
+   `faq` is a list of `q` and `a` pairs. Keep each answer to two or three sentences that make sense on their own:
+
+   ```yaml
+   faq:
+     - q: "Is Windows Update Cleanup safe to delete?"
+       a: "Yes. It removes older versions of updated system files. You can no longer uninstall those updates."
+   ```
 
 3. Write the article in normal Markdown:
    - `##` sections and `###` subsections build the table of contents automatically. Do not use `#`, because the title is already the page heading.
