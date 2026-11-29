@@ -190,3 +190,29 @@ fn test_rows_without_staged_copy_are_closed_after_remediation() {
         "the recovery banner must not return on the next boot"
     );
 }
+
+#[test]
+fn test_clear_history_keeps_rows_awaiting_manual_review() {
+    let dir = tempdir().unwrap();
+    let journal = CrashRecoveryJournal::open(&dir.path().join("journal.db")).unwrap();
+
+    let target = dir.path().join("cache.bin");
+    let staging = dir.path().join(".fmd-staging-review");
+    fs::write(&staging, b"staged").unwrap();
+    fs::write(&target, b"recreated").unwrap();
+    journal
+        .write_intent("s", &target, Some(&staging), "permanent")
+        .unwrap();
+    let done = journal
+        .write_intent("s", &dir.path().join("x.bin"), None, "trash")
+        .unwrap();
+    journal.mark_completed(done).unwrap();
+
+    journal.remediate_staged_crashes().unwrap();
+    assert_eq!(journal.clear_history().unwrap(), 1);
+
+    let left = journal.list_recent_history(10).unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].status, "requires_manual_review");
+    assert_eq!(left[0].staging_path.as_deref(), Some(staging.as_path()));
+}

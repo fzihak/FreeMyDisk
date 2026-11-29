@@ -413,11 +413,13 @@ impl CrashRecoveryJournal {
         Ok(list)
     }
 
-    /// Clears historical cleanup records (preserves in_flight records).
+    /// Clears historical cleanup records. Keeps in_flight rows and rows that still
+    /// point at a staged copy awaiting manual review, so that copy is never orphaned.
     pub fn clear_history(&self) -> Result<usize, CoreError> {
         let conn = self.lock();
         let cleared = conn.execute(
-            "DELETE FROM disposal_journal WHERE status != 'in_flight';",
+            "DELETE FROM disposal_journal
+             WHERE status NOT IN ('in_flight', 'requires_manual_review');",
             [],
         )?;
         Ok(cleared)
