@@ -181,5 +181,14 @@ fn validate_rule_file(path: &Path, seen_ids: &mut HashSet<String>) {
                 id
             );
         }
+
+        // The disposal engine takes the permanent route only for these risks;
+        // anything else would always go to the Recycle Bin despite the rule.
+        if default_action == "permanent" && risk != "safe" && risk != "recoverable" {
+            panic!(
+                "Rule '{}' specifies disposal.default_action = 'permanent' but risk is '{}' (must be 'safe' or 'recoverable')",
+                id, risk
+            );
+        }
     }
 }
