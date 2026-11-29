@@ -46,6 +46,34 @@ Windows can share update pieces between PCs, on your local network and, if you a
 
 When an update replaces a system file, Windows keeps the older version in `C:\Windows\WinSxS` so the update can be uninstalled. Those older versions are cleaned with **Disk Cleanup › Windows Update Cleanup** or with DISM, never by deleting files from `WinSxS` by hand.
 
+## Why Windows keeps update files at all
+
+Keeping update files around is not a bug. Each cache exists for a reason:
+
+- **Reliability.** If an installation fails halfway, Windows can retry from the downloaded package instead of downloading gigabytes again.
+- **Bandwidth.** Delivery Optimization lets one PC in a home or office download an update once and share it with the others, which matters on slow or metered connections.
+- **Rollback.** The component store keeps older system files so a bad update can be uninstalled from **Settings › Windows Update › Update history › Uninstall updates**.
+
+The trouble is that none of these caches has a strict size limit that you can see, and the clean-up Windows does on its own runs on its own schedule. Clearing them by hand is simply doing that work now, at a time you choose.
+
+## Signs the cache is causing a problem
+
+Clearing the download cache is also one of the first fixes Microsoft support suggests when Windows Update misbehaves. It is worth trying if you see any of these:
+
+- An update stays at **Downloading 0%** or **Pending install** for days.
+- The same update fails every time, often with error **0x80070002** or **0x80070003** ("files not found"), which usually points to a damaged or incomplete download.
+- **Settings › System › Storage** shows several gigabytes under **Temporary files › Windows Update Cleanup** or **Delivery Optimization Files** that never seem to shrink.
+- Your drive is almost full and a feature update refuses to start because there isn't enough free space.
+
+If the error is **0x80073712** or another message about "missing or damaged components", the problem is in the component store, not the download cache. In that case, repair Windows first with these two commands in an administrator terminal, then try the update again:
+
+```powershell
+Dism.exe /Online /Cleanup-Image /RestoreHealth
+sfc /scannow
+```
+
+`DISM /RestoreHealth` downloads clean copies of damaged system files from Windows Update, and `sfc /scannow` checks every protected system file against them. Both take a while, so let them finish.
+
 ## Before you start
 
 Clearing the cache is a safe, routine fix, but timing matters.
@@ -187,6 +215,15 @@ It varies from PC to PC. These are rough ranges for a PC that has been updated f
 | Component store cleanup (Windows Update Cleanup) | 0.5–10 GB |
 
 Check your own numbers first with the PowerShell command in Method 1, or with **Settings › System › Storage › Temporary files**, which lists Windows Update Cleanup and Delivery Optimization Files with their sizes.
+
+## Should you turn off Windows Update to save space?
+
+No. Pausing or blocking updates saves a few gigabytes at most, and it leaves your PC without security fixes. If space is tight, these are better options:
+
+- **Pause updates for a week or two** in **Settings › Windows Update** while you free up space, then resume.
+- **Turn off sharing** in Delivery Optimization so the sharing cache stays small.
+- **Let Storage Sense clean up** temporary files on a schedule. Open **Settings › System › Storage › Storage Sense** and turn it on.
+- **Free up space elsewhere first.** Updates rarely use the most space on a full drive. Browser caches, game shaders, old downloads and developer caches usually use far more.
 
 ## Clear it in one place with FreeMyDisk
 
