@@ -4,6 +4,20 @@ use std::io::{self, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 
+/// Runs `cmd` with `input` written to its stdin and returns its output.
+fn run_with_stdin(mut cmd: std::process::Command, input: &str) -> io::Result<std::process::Output> {
+    use std::process::Stdio;
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(input.as_bytes())?;
+    }
+    child.wait_with_output()
+}
+
 fn hidden_cmd(prog: &str) -> std::process::Command {
     #[cfg(target_os = "windows")]
     {
@@ -568,20 +582,10 @@ fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> Elevate
                 clean_path
             );
 
-            let temp_script =
-                std::env::temp_dir().join(format!("fmd_diskpart_{}.txt", std::process::id()));
-            if std::fs::write(&temp_script, &diskpart_script).is_err() {
-                return ElevatedResponse {
-                    success: false,
-                    message: "Failed to write temporary diskpart script".to_string(),
-                };
-            }
-
-            let output = hidden_cmd("diskpart")
-                .args(["/s", &temp_script.to_string_lossy()])
-                .output();
-
-            let _ = std::fs::remove_file(&temp_script);
+            // The script goes through stdin. A script file in the user's %TEMP%
+            // could be swapped by an unelevated process before diskpart (running
+            // as admin) reads it.
+            let output = run_with_stdin(hidden_cmd("diskpart"), &diskpart_script);
 
             match output {
                 Ok(out) => {
@@ -825,5 +829,20 @@ mod sid_tests {
         assert!(!is_valid_user_sid("S-1-5-21-1-2-3-1001/x"));
         assert!(!is_valid_user_sid("S-1-5-21--1001"));
         assert!(!is_valid_user_sid(""));
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod stdin_tests {
+    use super::{hidden_cmd, run_with_stdin};
+
+    #[test]
+    fn script_is_passed_through_stdin() {
+        let mut cmd = hidden_cmd("findstr");
+        cmd.arg("compact");
+        let out = run_with_stdin(cmd, "select vdisk\r\ncompact vdisk\r\nexit\r\n").unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("compact vdisk"));
+        assert!(!text.contains("select vdisk"));
     }
 }
