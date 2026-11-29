@@ -1,0 +1,31 @@
+name: Docs
+
+# The website (a separate, private Vercel project) publishes this repository's
+# wiki as https://freemydisk.vercel.app/docs. When a wiki page is created or
+# edited, rebuild the website so the docs stay in sync.
+on:
+  gollum:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: Rebuild website
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Vercel deploy hook
+        env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning::VERCEL_DEPLOY_HOOK secret is not set; the website was not rebuilt."
+            exit 0
+          fi
+          curl --fail --silent --show-error -X POST "$HOOK" > /dev/null
+          echo "Website rebuild started."
