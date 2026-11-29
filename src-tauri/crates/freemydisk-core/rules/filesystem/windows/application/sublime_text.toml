@@ -3,6 +3,7 @@ id = "windows_app_sublime_text_cache"
 name = "Sublime Text Index Cache"
 category = "application"
 risk = "safe"
+default_selected = true
 verified_rebuildable = true
 verified_at = "2026-10-06"
 author = "FreeMyDisk Team"

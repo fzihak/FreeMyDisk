@@ -3,6 +3,7 @@ id = "windows_browser_waterfox_cache"
 name = "Waterfox Browser Cache"
 category = "browser"
 risk = "safe"
+default_selected = true
 verified_rebuildable = true
 verified_at = "2026-10-06"
 author = "FreeMyDisk Team"

@@ -3,6 +3,7 @@ id = "windows_system_wer"
 name = "Windows Error Reporting"
 category = "system"
 risk = "safe"
+default_selected = true
 verified_rebuildable = true
 verified_at = "2026-08-15"
 author = "FreeMyDisk Team"

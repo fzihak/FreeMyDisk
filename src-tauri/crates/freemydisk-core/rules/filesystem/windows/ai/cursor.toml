@@ -3,6 +3,7 @@ id = "windows_ai_cursor"
 name = "Cursor AI Cache & Workspace Storage"
 category = "ai"
 risk = "safe"
+default_selected = true
 verified_rebuildable = true
 verified_at = "2026-09-09"
 author = "FreeMyDisk Team"

@@ -3,6 +3,7 @@ id = "windows_app_onedrive_logs"
 name = "Microsoft OneDrive Sync Logs"
 category = "application"
 risk = "safe"
+default_selected = true
 verified_rebuildable = true
 verified_at = "2026-10-06"
 author = "FreeMyDisk Team"

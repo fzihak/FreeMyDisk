@@ -407,3 +407,70 @@ fn test_parallel_rule_scan_reports_progress_in_rule_order() {
         assert_eq!(summaries[i].total_bytes, ((24 - i) * 5 * (i + 1)) as u64);
     }
 }
+
+/// One-click cleaning and Smart Select take only rules marked `default_selected`.
+/// Those must be safe, regenerable junk; models, chat data, package stores and
+/// other big or user-valuable caches must never be among them.
+#[test]
+fn test_default_selected_rules_are_safe_regenerable_junk() {
+    let engine = RuleEngine::new();
+    let selected: Vec<_> = engine
+        .rules()
+        .iter()
+        .filter(|r| r.rule.default_selected)
+        .collect();
+    assert!(
+        selected.len() >= 40,
+        "Smart Select needs a curated default set, found {}",
+        selected.len()
+    );
+    for r in &selected {
+        assert_eq!(r.rule.risk, "safe", "{} is default-selected", r.rule.id);
+        assert!(r.rule.verified_rebuildable, "{} is default-selected", r.rule.id);
+    }
+
+    let never = [
+        "windows_ai_ollama_cache",
+        "windows_ai_huggingface_cache",
+        "windows_ai_huggingface_xet_cache",
+        "windows_ai_lmstudio_cache",
+        "windows_ai_codex_cli_cache",
+        "windows_ai_gemini",
+        "windows_ai_claude_code_logs",
+        "windows_ai_comfyui_temp",
+        "windows_ai_openwebui_cache",
+        "windows_app_zoom_cache",
+        "windows_app_teams_cache",
+        "windows_app_telegram_cache",
+        "windows_app_wechat_cache",
+        "windows_app_itchio_cache",
+        "windows_application_spotify_cache",
+        "windows_application_slack_cache",
+        "windows_development_maven_cache",
+        "windows_development_gradle_cache",
+        "windows_dev_npm_cache",
+        "windows_dev_nuget_cache",
+        "windows_dev_cargo_cache",
+        "windows_dev_pnpm",
+        "windows_system_archived_event_logs",
+    ];
+    for id in never {
+        assert!(
+            engine.rules().iter().any(|r| r.rule.id == id),
+            "unknown rule id {id}"
+        );
+        assert!(
+            selected.iter().all(|r| r.rule.id != id),
+            "{id} must not be cleaned with one click"
+        );
+    }
+    assert!(
+        engine
+            .rules()
+            .iter()
+            .filter(|r| r.rule.category == "development")
+            .filter(|r| r.rule.default_selected)
+            .all(|r| r.rule.id == "windows_dev_rustup_tmp"),
+        "package and toolchain caches are opt-in"
+    );
+}
