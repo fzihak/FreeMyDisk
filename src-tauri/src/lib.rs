@@ -771,8 +771,17 @@ async fn execute_cleanup_rules(
                 error: Some(NEEDS_ADMIN_REASON.to_string()),
             }));
 
+        // TRIM the drives that were actually cleaned, not only C:.
         if summary.total_freed_bytes >= 5 * 1024 * 1024 * 1024 {
-            freemydisk_platform::storage_optim::trigger_background_trim_if_ssd('C');
+            let drives: std::collections::BTreeSet<char> = summary
+                .results
+                .iter()
+                .filter(|r| r.bytes_freed > 0)
+                .filter_map(|r| freemydisk_platform::storage_optim::drive_letter_of(&r.path))
+                .collect();
+            for drive in drives {
+                freemydisk_platform::storage_optim::trigger_background_trim_if_ssd(drive);
+            }
         }
         let _ = platform.refresh_shell();
 
