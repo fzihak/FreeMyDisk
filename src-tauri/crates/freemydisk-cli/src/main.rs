@@ -623,7 +623,11 @@ fn handle_clean(opts: CleanOptions, cancel: &CancellationToken) {
     }
     if let Some(dir) = rules_path {
         if let Err(e) = engine.load_custom_rules_from_dir(&dir) {
-            eprintln!("{}: Could not load custom rules: {}", "Error".red().bold(), e);
+            eprintln!(
+                "{}: Could not load custom rules: {}",
+                "Error".red().bold(),
+                e
+            );
             std::process::exit(1);
         }
     }
@@ -637,8 +641,7 @@ fn handle_clean(opts: CleanOptions, cancel: &CancellationToken) {
 
     // Every scanned item (not the capped preview) of the default rule set, or of
     // every rule with --include-risky.
-    let candidates =
-        RuleEngine::cleanup_candidates(summaries, category.as_deref(), include_risky);
+    let candidates = RuleEngine::cleanup_candidates(summaries, category.as_deref(), include_risky);
 
     if candidates.is_empty() {
         if format == OutputFormat::Text {

@@ -559,7 +559,10 @@ fn test_overlapping_roots_never_offer_the_only_copy() {
         DuplicateDetector::scan_duplicates(&roots, 1, &platform, &CancellationToken::new())
             .unwrap();
 
-    assert_eq!(result.total_groups, 1, "only a.bin and b.bin are duplicates");
+    assert_eq!(
+        result.total_groups, 1,
+        "only a.bin and b.bin are duplicates"
+    );
     let group = &result.groups[0];
     assert_eq!(group.files.len(), 2, "each path is listed once");
     assert!(group.files.iter().all(|f| f.path != only));
@@ -607,7 +610,10 @@ fn test_same_file_under_two_paths_is_never_trashed() {
         &CancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(result.total_groups, 0, "one file is not a duplicate of itself");
+    assert_eq!(
+        result.total_groups, 0,
+        "one file is not a duplicate of itself"
+    );
 
     let journal = freemydisk_core::filesystem::journal::CrashRecoveryJournal::open(
         &dir.path().join("journal.db"),

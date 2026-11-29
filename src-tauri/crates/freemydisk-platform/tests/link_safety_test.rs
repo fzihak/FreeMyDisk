@@ -62,10 +62,15 @@ fn trashing_a_junction_keeps_its_target() {
     std::fs::create_dir(&target).unwrap();
     std::fs::write(target.join("keep.txt"), b"important").unwrap();
     let link = dir.path().join("junction_in_cache");
-    assert!(make_dir_link(&target, &link), "could not create test junction");
+    assert!(
+        make_dir_link(&target, &link),
+        "could not create test junction"
+    );
 
     let platform = freemydisk_platform::get_platform();
-    platform.trash_path(&link).expect("junction should be trashed");
+    platform
+        .trash_path(&link)
+        .expect("junction should be trashed");
 
     assert!(
         std::fs::symlink_metadata(&link).is_err(),

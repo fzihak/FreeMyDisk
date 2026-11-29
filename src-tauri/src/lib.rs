@@ -1814,8 +1814,7 @@ async fn get_cleanup_selection_total(
                 !freemydisk_core::system_maintenance::rescue::path_requires_admin(&c.path)
             });
         }
-        let (bytes, items) =
-            freemydisk_core::cleanup::plan::deduped_candidate_total(&candidates);
+        let (bytes, items) = freemydisk_core::cleanup::plan::deduped_candidate_total(&candidates);
         CleanupSelectionTotal { bytes, items }
     })
     .await

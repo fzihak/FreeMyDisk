@@ -426,7 +426,11 @@ fn test_default_selected_rules_are_safe_regenerable_junk() {
     );
     for r in &selected {
         assert_eq!(r.rule.risk, "safe", "{} is default-selected", r.rule.id);
-        assert!(r.rule.verified_rebuildable, "{} is default-selected", r.rule.id);
+        assert!(
+            r.rule.verified_rebuildable,
+            "{} is default-selected",
+            r.rule.id
+        );
     }
 
     let never = [
