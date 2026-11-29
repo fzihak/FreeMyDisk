@@ -259,6 +259,7 @@ export const de: TranslationSchema = {
     "riskLow": "Low risk",
     "riskModerate": "Mittel",
     "riskRecoverable": "Wiederherstellbar",
+    "emptyBinPermanent": "Beim Leeren des Papierkorbs wird sein Inhalt endgültig gelöscht. Er kann nicht wiederhergestellt werden.",
     "selectedSummary": "{count} selected · {size}",
     "selectedFiles": "{files} files",
     "openInExplorer": "Open location in Explorer",

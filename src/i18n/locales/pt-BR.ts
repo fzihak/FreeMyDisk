@@ -259,6 +259,7 @@ export const ptBR: TranslationSchema = {
     "riskLow": "Low risk",
     "riskModerate": "Moderado",
     "riskRecoverable": "Recuperável",
+    "emptyBinPermanent": "Esvaziar a Lixeira exclui o conteúdo permanentemente. Ele não pode ser restaurado.",
     "selectedSummary": "{count} selected · {size}",
     "selectedFiles": "{files} files",
     "openInExplorer": "Open location in Explorer",

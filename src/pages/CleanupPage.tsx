@@ -783,6 +783,12 @@ export const CleanupPage: React.FC = () => {
               </div>
             </div>
 
+            {selectedRuleIds.has("windows_recycle_bin") && (
+              <p role="alert" className="text-sm text-[var(--brand-amber)]">
+                {t.cleanup.emptyBinPermanent}
+              </p>
+            )}
+
             <div className="flex items-center justify-end gap-2 pt-2">
               <WinUIButton variant="standard" onClick={() => setShowConfirmModal(false)} disabled={cleaning}>
                 {t.common.cancel}

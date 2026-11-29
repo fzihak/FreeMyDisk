@@ -259,6 +259,7 @@ export const fr: TranslationSchema = {
     "riskLow": "Low risk",
     "riskModerate": "Modéré",
     "riskRecoverable": "Récupérable",
+    "emptyBinPermanent": "Vider la Corbeille supprime définitivement son contenu. Il ne pourra pas être restauré.",
     "selectedSummary": "{count} selected · {size}",
     "selectedFiles": "{files} files",
     "openInExplorer": "Open location in Explorer",

@@ -259,6 +259,7 @@ export const bn: TranslationSchema = {
     "riskLow": "Low risk",
     "riskModerate": "মাঝারি",
     "riskRecoverable": "পুনরুদ্ধারযোগ্য",
+    "emptyBinPermanent": "রিসাইকেল বিন খালি করলে এর ভেতরের সবকিছু স্থায়ীভাবে মুছে যায়। সেগুলো আর ফেরত আনা যাবে না।",
     "selectedSummary": "{count} selected · {size}",
     "selectedFiles": "{files} files",
     "openInExplorer": "Open location in Explorer",

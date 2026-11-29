@@ -259,6 +259,7 @@ export const zhCN: TranslationSchema = {
     "riskLow": "Low risk",
     "riskModerate": "中等",
     "riskRecoverable": "可恢复",
+    "emptyBinPermanent": "清空回收站会永久删除其中的内容，且无法恢复。",
     "selectedSummary": "{count} selected · {size}",
     "selectedFiles": "{files} files",
     "openInExplorer": "Open location in Explorer",

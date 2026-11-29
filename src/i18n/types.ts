@@ -324,6 +324,7 @@ export interface TranslationSchema {
     riskLow: string;
     riskModerate: string;
     riskRecoverable: string;
+    emptyBinPermanent: string;
     selectedSummary: string;
     selectedFiles: string;
     openInExplorer: string;

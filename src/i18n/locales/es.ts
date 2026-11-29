@@ -259,6 +259,7 @@ export const es: TranslationSchema = {
     "riskLow": "Low risk",
     "riskModerate": "Moderado",
     "riskRecoverable": "Recuperable",
+    "emptyBinPermanent": "Vaciar la Papelera de reciclaje elimina su contenido de forma permanente. No se puede restaurar.",
     "selectedSummary": "{count} selected · {size}",
     "selectedFiles": "{files} files",
     "openInExplorer": "Open location in Explorer",

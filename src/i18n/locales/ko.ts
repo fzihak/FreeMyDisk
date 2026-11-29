@@ -259,6 +259,7 @@ export const ko: TranslationSchema = {
     "riskLow": "Low risk",
     "riskModerate": "보통",
     "riskRecoverable": "복구 가능",
+    "emptyBinPermanent": "휴지통을 비우면 내용이 영구적으로 삭제되며 복원할 수 없습니다.",
     "selectedSummary": "{count} selected · {size}",
     "selectedFiles": "{files} files",
     "openInExplorer": "Open location in Explorer",

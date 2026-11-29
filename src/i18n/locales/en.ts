@@ -259,6 +259,7 @@ export const en: TranslationSchema = {
     "riskLow": "Low risk",
     "riskModerate": "Moderate",
     "riskRecoverable": "Recoverable",
+    "emptyBinPermanent": "Emptying the Recycle Bin deletes its contents permanently. They cannot be restored.",
     "selectedSummary": "{count} selected · {size}",
     "selectedFiles": "{files} files",
     "openInExplorer": "Open location in Explorer",

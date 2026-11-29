@@ -702,8 +702,21 @@ async fn execute_cleanup_rules(
             }
         }
 
+        // Emptying the bin is a disposal too: hold the shared lock so it never
+        // runs while the CLI is cleaning. The lock is released before the plan
+        // below takes it again.
         let recycle_bin_result = if empty_recycle_bin {
-            empty_recycle_bin_journaled(&journal)
+            let lock_path = lock_dir.join("freemydisk_disposal.lock");
+            match platform.acquire_cross_process_lock(&lock_path) {
+                Ok(_lock) => empty_recycle_bin_journaled(&journal),
+                Err(_) => Some(DisposalItemResult {
+                    path: recycle_bin_path(),
+                    success: false,
+                    bytes_freed: 0,
+                    route_used: "permanent".to_string(),
+                    error: Some("Another cleanup is running.".to_string()),
+                }),
+            }
         } else {
             None
         };
@@ -787,7 +800,6 @@ async fn execute_cleanup_rules(
     res
 }
 
-#[cfg(target_os = "windows")]
 fn recycle_bin_path() -> PathBuf {
     let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
     PathBuf::from(format!(r"{}\$Recycle.Bin", drive.trim_end_matches('\\')))

@@ -259,6 +259,7 @@ export const ja: TranslationSchema = {
     "riskLow": "Low risk",
     "riskModerate": "中程度",
     "riskRecoverable": "復元可能",
+    "emptyBinPermanent": "ごみ箱を空にすると、中身は完全に削除され、復元できません。",
     "selectedSummary": "{count} selected · {size}",
     "selectedFiles": "{files} files",
     "openInExplorer": "Open location in Explorer",
