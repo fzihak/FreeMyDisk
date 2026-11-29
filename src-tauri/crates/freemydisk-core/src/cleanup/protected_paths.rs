@@ -561,9 +561,12 @@ impl ProtectedPathRegistry {
             .or_else(|_| std::env::var("windir"))
             .unwrap_or_else(|_| r"C:\Windows".to_string());
         let windir_norm = normalize_upper(&windir);
-        let in_windows_temp = |p: &str| {
-            p.starts_with(&format!(r"{}\TEMP", windir_norm)) || p.starts_with(r"C:\WINDOWS\TEMP")
+        // Whole path segments only: C:\Windows\TempXYZ is not Windows Temp.
+        let in_dir = |p: &str, dir: &str| {
+            p == dir || (p.starts_with(dir) && p.as_bytes().get(dir.len()) == Some(&b'\\'))
         };
+        let windows_temp = format!(r"{}\TEMP", windir_norm);
+        let in_windows_temp = |p: &str| in_dir(p, &windows_temp) || in_dir(p, r"C:\WINDOWS\TEMP");
 
         // Rule-approved caches inside system folders skip the system-folder check only
         // when every resolved form of the path (including the final target of any
