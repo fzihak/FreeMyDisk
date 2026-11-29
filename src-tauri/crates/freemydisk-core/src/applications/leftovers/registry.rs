@@ -27,6 +27,38 @@ impl RegistryLeftoverScanner {
         .collect()
     }
 
+    /// True when a registry key name is the app's name, ignoring case, spaces and
+    /// punctuation ("VLC media player" matches `VLCMediaPlayer`). A key that only
+    /// contains the name is not a match: an app called "Java" must never claim
+    /// `JavaSoft`.
+    pub fn key_name_matches_app(key_name: &str, app_name: &str) -> bool {
+        fn norm(s: &str) -> String {
+            s.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect()
+        }
+        let app = norm(app_name);
+        !app.is_empty() && norm(key_name) == app
+    }
+
+    /// A key with two or more subkeys that hold subkeys of their own looks like a
+    /// vendor folder shared by several products.
+    #[cfg(target_os = "windows")]
+    fn is_shared_vendor_key(key: &winreg::RegKey) -> bool {
+        use winreg::enums::KEY_READ;
+        key.enum_keys()
+            .flatten()
+            .filter(|name| {
+                key.open_subkey_with_flags(name, KEY_READ)
+                    .map(|k| k.enum_keys().next().is_some())
+                    .unwrap_or(false)
+            })
+            .take(2)
+            .count()
+            >= 2
+    }
+
     /// Scans for residual registry keys belonging to an uninstalled application
     pub fn scan_for_app(app_name: &str, publisher: Option<&str>) -> Vec<LeftoverCandidate> {
         #[cfg(target_os = "windows")]
@@ -46,7 +78,6 @@ impl RegistryLeftoverScanner {
         use winreg::RegKey;
 
         let mut results = Vec::new();
-        let app_lower = app_name.to_lowercase();
         let roots = [
             (HKEY_CURRENT_USER, "HKCU", r"Software"),
             (HKEY_CURRENT_USER, "HKCU", r"Software\WOW6432Node"),
@@ -66,6 +97,19 @@ impl RegistryLeftoverScanner {
                 let subkey_count = app_key.enum_keys().count() as u64;
                 let val_count = app_key.enum_values().count() as u64;
                 let full_path = format!(r"{}\{}\{}", hkey_name, subpath, app_name);
+                // A key holding several products (Software\Python with PythonCore,
+                // PyLauncher, ...) is shared: offer it, but never pre-select it.
+                let (confidence, description) = if Self::is_shared_vendor_key(&app_key) {
+                    (
+                        LeftoverConfidence::Low,
+                        "Shared key that also holds other products",
+                    )
+                } else {
+                    (
+                        LeftoverConfidence::High,
+                        "Application configuration registry hive",
+                    )
+                };
 
                 results.push(LeftoverCandidate {
                     id: format!("reg:{}", full_path),
@@ -73,8 +117,8 @@ impl RegistryLeftoverScanner {
                     kind: LeftoverKind::Registry,
                     size_bytes: (subkey_count + val_count).max(1) * 1024,
                     item_count: (subkey_count + val_count).max(1),
-                    confidence: LeftoverConfidence::High,
-                    description: "Application configuration registry hive".to_string(),
+                    confidence,
+                    description: description.to_string(),
                 });
             }
 
@@ -107,14 +151,17 @@ impl RegistryLeftoverScanner {
                 if Self::get_registry_whitelist().contains(lower_name.as_str()) {
                     continue;
                 }
-                if lower_name == app_lower
-                    || (app_lower.len() >= 4 && lower_name.contains(&app_lower))
-                {
+                if Self::key_name_matches_app(&key_name, app_name) {
                     let full_path = format!(r"{}\{}\{}", hkey_name, subpath, key_name);
                     if results.iter().all(|r| r.path_or_key != full_path) {
                         if let Ok(matched_key) = key.open_subkey_with_flags(&key_name, KEY_READ) {
                             let subkey_count = matched_key.enum_keys().count() as u64;
                             let val_count = matched_key.enum_values().count() as u64;
+                            let confidence = if Self::is_shared_vendor_key(&matched_key) {
+                                LeftoverConfidence::Low
+                            } else {
+                                LeftoverConfidence::Medium
+                            };
 
                             results.push(LeftoverCandidate {
                                 id: format!("reg:{}", full_path),
@@ -122,7 +169,7 @@ impl RegistryLeftoverScanner {
                                 kind: LeftoverKind::Registry,
                                 size_bytes: (subkey_count + val_count).max(1) * 1024,
                                 item_count: (subkey_count + val_count).max(1),
-                                confidence: LeftoverConfidence::Medium,
+                                confidence,
                                 description: "Residual matching registry key".to_string(),
                             });
                         }
@@ -213,5 +260,22 @@ impl RegistryLeftoverScanner {
         parent
             .delete_subkey_all(child_name)
             .map_err(|e| format!("Failed to delete registry key '{}': {}", key_path, e))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RegistryLeftoverScanner as S;
+
+    #[test]
+    fn key_names_match_the_whole_app_name_only() {
+        assert!(S::key_name_matches_app(
+            "VLCMediaPlayer",
+            "VLC media player"
+        ));
+        assert!(S::key_name_matches_app("discord", "Discord"));
+        assert!(!S::key_name_matches_app("JavaSoft", "Java"));
+        assert!(!S::key_name_matches_app("Python", "Python 3.12.0 (64-bit)"));
+        assert!(!S::key_name_matches_app("Anything", "   "));
     }
 }
