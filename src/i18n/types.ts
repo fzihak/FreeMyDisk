@@ -322,7 +322,8 @@ export interface TranslationSchema {
     closeAppUnlockTitle: string;
     riskSafe: string;
     riskLow: string;
-    riskCache: string;
+    riskModerate: string;
+    riskRecoverable: string;
     selectedSummary: string;
     selectedFiles: string;
     openInExplorer: string;

@@ -139,6 +139,17 @@ fn validate_rule_file(path: &Path, seen_ids: &mut HashSet<String>) {
     }
 
     let risk = rule_table.get("risk").and_then(|v| v.as_str()).unwrap();
+    // The UI labels and the disposal route only know these values.
+    const RISKS: [&str; 4] = ["safe", "low", "moderate", "recoverable"];
+    if !RISKS.contains(&risk) {
+        panic!(
+            "Rule '{}' in '{}' has unknown risk '{}' (expected one of {:?})",
+            id,
+            path.display(),
+            risk,
+            RISKS
+        );
+    }
     let verified_rebuildable = rule_table
         .get("verified_rebuildable")
         .and_then(|v| v.as_bool())

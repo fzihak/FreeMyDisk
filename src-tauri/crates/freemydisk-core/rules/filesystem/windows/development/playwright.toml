@@ -2,7 +2,7 @@
 id = "windows_dev_playwright"
 name = "Playwright & Puppeteer Browser Binaries"
 category = "development"
-risk = "medium"
+risk = "moderate"
 verified_rebuildable = true
 verified_at = "2026-09-09"
 author = "FreeMyDisk Team"

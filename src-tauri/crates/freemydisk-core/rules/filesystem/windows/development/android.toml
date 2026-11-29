@@ -2,7 +2,7 @@
 id = "windows_dev_android"
 name = "Android SDK & Emulator Caches"
 category = "development"
-risk = "medium"
+risk = "moderate"
 verified_rebuildable = true
 verified_at = "2026-09-09"
 author = "FreeMyDisk Team"

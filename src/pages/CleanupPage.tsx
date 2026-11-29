@@ -326,8 +326,15 @@ export const CleanupPage: React.FC = () => {
   );
   const lockedRuleCount = summaries.filter((r) => r.is_locked_by_process).length;
 
-  const riskLabel = (risk: string) =>
-    risk === "safe" ? t.cleanup.riskSafe : risk === "low" ? t.cleanup.riskLow : t.cleanup.riskCache;
+  // build.rs only accepts these four risk values.
+  const riskLabel = (risk: string) => {
+    switch (risk) {
+      case "safe": return t.cleanup.riskSafe;
+      case "low": return t.cleanup.riskLow;
+      case "recoverable": return t.cleanup.riskRecoverable;
+      default: return t.cleanup.riskModerate;
+    }
+  };
 
   const openConfirmOrClean = () => {
     if (confirmBeforeDelete) {
