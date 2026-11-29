@@ -250,6 +250,13 @@ fn get_lock_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(lock_dir)
 }
 
+/// Takes the cross-process disposal lock shared with the CLI. `None` when another
+/// process is disposing of files right now.
+fn try_disposal_lock(app: &AppHandle) -> Option<Box<dyn std::any::Any + Send + Sync>> {
+    let lock_path = get_lock_dir(app).ok()?.join("freemydisk_disposal.lock");
+    get_platform().acquire_cross_process_lock(&lock_path).ok()
+}
+
 #[tauri::command]
 fn get_recovery_status(app: AppHandle) -> Result<RecoveryStatus, String> {
     let journal = get_journal(&app)?;
@@ -321,7 +328,10 @@ async fn remediate_interrupted_session(
     app: AppHandle,
 ) -> Result<Vec<freemydisk_core::filesystem::journal::RemediationResult>, String> {
     let journal = get_journal(&app)?;
+    let lock = try_disposal_lock(&app)
+        .ok_or_else(|| "Another cleanup is running. Try again when it finishes.".to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _lock = lock;
         journal.remediate_staged_crashes().map_err(ipc_error)
     })
     .await
@@ -2266,7 +2276,11 @@ pub fn run() {
 
             // Self-Healing on Boot (§12.3):
             // Check dirty shutdown and auto-remediate stranded staging files
-            if let Ok(journal) = get_journal(app.handle()) {
+            // Skipped while another process (the CLI) holds the disposal lock:
+            // its in-flight rows belong to a cleanup that is still running.
+            if let (Ok(journal), Some(_lock)) =
+                (get_journal(app.handle()), try_disposal_lock(app.handle()))
+            {
                 if let Ok(results) = journal.self_heal_on_boot() {
                     if !results.is_empty() {
                         log::info!(
