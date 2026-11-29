@@ -33,6 +33,7 @@ import { AiAndToolchainsView } from "@/components/cleanup/AiAndToolchainsView";
 import { useCleanupScanStore } from "@/stores/cleanup-scan-store";
 import type { RuleScanSummary } from "@/types/cleanup";
 import { describeDisposal } from "@/utils/disposal";
+import { sumRuleBytes, useDedupedBytes } from "@/utils/selection-total";
 
 /** Fills `{name}` placeholders in a translated string. */
 const fill = (template: string, vars: Record<string, string | number>): string =>
@@ -176,9 +177,13 @@ export const CleanupPage: React.FC = () => {
     })
     .sort((a, b) => b.total_bytes - a.total_bytes);
 
-  const totalSelectedBytes = summaries
-    .filter((r) => selectedRuleIds.has(r.rule_id))
-    .reduce((acc, r) => acc + r.total_bytes, 0);
+  // Paths that several rules match are counted once (see useDedupedBytes).
+  const selectedIdList = Array.from(selectedRuleIds);
+  const totalSelectedBytes = useDedupedBytes(
+    summaries,
+    selectedIdList,
+    sumRuleBytes(summaries, selectedIdList)
+  );
 
   const totalSelectedItems = summaries
     .filter((r) => selectedRuleIds.has(r.rule_id))
@@ -313,7 +318,12 @@ export const CleanupPage: React.FC = () => {
   );
 
   const rulesWithData = summaries.filter((r) => r.candidates.length > 0 || r.total_bytes > 0).length;
-  const totalCleanableBytes = summaries.reduce((acc, r) => acc + r.total_bytes, 0);
+  const allRuleIds = summaries.filter((r) => r.total_bytes > 0).map((r) => r.rule_id);
+  const totalCleanableBytes = useDedupedBytes(
+    summaries,
+    allRuleIds,
+    sumRuleBytes(summaries, allRuleIds)
+  );
   const lockedRuleCount = summaries.filter((r) => r.is_locked_by_process).length;
 
   const riskLabel = (risk: string) =>

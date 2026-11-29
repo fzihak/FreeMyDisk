@@ -3,6 +3,7 @@ id = "windows_app_chatgpt_cache"
 name = "ChatGPT Desktop Cache"
 category = "application"
 risk = "safe"
+default_selected = true
 verified_rebuildable = true
 verified_at = "2026-10-01"
 author = "FreeMyDisk Team"

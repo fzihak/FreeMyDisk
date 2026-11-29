@@ -3,6 +3,7 @@ id = "windows_browser_firefox_cache"
 name = "Mozilla Firefox Cache"
 category = "browser"
 risk = "safe"
+default_selected = true
 verified_rebuildable = true
 verified_at = "2026-08-15"
 author = "FreeMyDisk Team"

@@ -63,9 +63,45 @@ pub struct SystemVitals {
     pub cpu_cores: usize,
 }
 
+/// Absolute form of `path` that still names the same directory entry.
+///
+/// Only the parent folder is resolved; the last component is kept as given. When
+/// `path` is a symlink or junction, the result is the link itself, never the
+/// folder or file it points to, so trashing it can never move the link target.
+pub fn link_preserving_path(path: &Path) -> PathBuf {
+    let fallback = || dunce::simplified(path).to_path_buf();
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+            match dunce::canonicalize(parent) {
+                Ok(parent) => parent.join(name),
+                Err(_) => fallback(),
+            }
+        }
+        _ => fallback(),
+    }
+}
+
+/// True when `path` itself is a symlink, junction or other reparse point.
+/// The link is not followed.
+pub fn is_link_or_reparse_point(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    meta.file_type().is_symlink()
+}
+
 pub trait PlatformFilesystem: Send + Sync {
     /// Moves path to the OS Recycle Bin / Trash.
     /// NEVER falls back to permanent delete if this returns an error.
+    /// A symlink or junction is moved as the link itself; its target is never touched.
     fn trash_path(&self, path: &Path) -> Result<(), PlatformError>;
 
     /// Detects whether path is a cloud-sync placeholder (OneDrive, iCloud)

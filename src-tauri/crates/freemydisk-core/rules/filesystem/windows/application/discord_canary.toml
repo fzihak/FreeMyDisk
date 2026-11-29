@@ -3,6 +3,7 @@ id = "windows_app_discord_canary_cache"
 name = "Discord Canary Cache"
 category = "application"
 risk = "safe"
+default_selected = true
 verified_rebuildable = true
 verified_at = "2026-10-06"
 author = "FreeMyDisk Team"

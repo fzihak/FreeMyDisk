@@ -407,3 +407,136 @@ fn test_parallel_rule_scan_reports_progress_in_rule_order() {
         assert_eq!(summaries[i].total_bytes, ((24 - i) * 5 * (i + 1)) as u64);
     }
 }
+
+/// One-click cleaning and Smart Select take only rules marked `default_selected`.
+/// Those must be safe, regenerable junk; models, chat data, package stores and
+/// other big or user-valuable caches must never be among them.
+#[test]
+fn test_default_selected_rules_are_safe_regenerable_junk() {
+    let engine = RuleEngine::new();
+    let selected: Vec<_> = engine
+        .rules()
+        .iter()
+        .filter(|r| r.rule.default_selected)
+        .collect();
+    assert!(
+        selected.len() >= 40,
+        "Smart Select needs a curated default set, found {}",
+        selected.len()
+    );
+    for r in &selected {
+        assert_eq!(r.rule.risk, "safe", "{} is default-selected", r.rule.id);
+        assert!(
+            r.rule.verified_rebuildable,
+            "{} is default-selected",
+            r.rule.id
+        );
+    }
+
+    let never = [
+        "windows_ai_ollama_cache",
+        "windows_ai_huggingface_cache",
+        "windows_ai_huggingface_xet_cache",
+        "windows_ai_lmstudio_cache",
+        "windows_ai_codex_cli_cache",
+        "windows_ai_gemini",
+        "windows_ai_claude_code_logs",
+        "windows_ai_comfyui_temp",
+        "windows_ai_openwebui_cache",
+        "windows_app_zoom_cache",
+        "windows_app_teams_cache",
+        "windows_app_telegram_cache",
+        "windows_app_wechat_cache",
+        "windows_app_itchio_cache",
+        "windows_application_spotify_cache",
+        "windows_application_slack_cache",
+        "windows_development_maven_cache",
+        "windows_development_gradle_cache",
+        "windows_dev_npm_cache",
+        "windows_dev_nuget_cache",
+        "windows_dev_cargo_cache",
+        "windows_dev_pnpm",
+        "windows_system_archived_event_logs",
+    ];
+    for id in never {
+        assert!(
+            engine.rules().iter().any(|r| r.rule.id == id),
+            "unknown rule id {id}"
+        );
+        assert!(
+            selected.iter().all(|r| r.rule.id != id),
+            "{id} must not be cleaned with one click"
+        );
+    }
+    assert!(
+        engine
+            .rules()
+            .iter()
+            .filter(|r| r.rule.category == "development")
+            .filter(|r| r.rule.default_selected)
+            .all(|r| r.rule.id == "windows_dev_rustup_tmp"),
+        "package and toolchain caches are opt-in"
+    );
+}
+
+fn summary_with(
+    id: &str,
+    category: &str,
+    default_selected: bool,
+    items: usize,
+) -> freemydisk_core::cleanup::rule_engine::RuleScanSummary {
+    use freemydisk_core::cleanup::rule_engine::{RuleScanCandidate, RuleScanSummary};
+    let all: Vec<RuleScanCandidate> = (0..items)
+        .map(|i| RuleScanCandidate {
+            path: std::path::PathBuf::from(format!(r"C:\cache\{id}\{i}")),
+            size_bytes: 1,
+            is_dir: false,
+            rule_id: id.to_string(),
+            rule_name: id.to_string(),
+            category: category.to_string(),
+            risk: "safe".to_string(),
+            verified_rebuildable: true,
+            default_action: "trash".to_string(),
+            protect_subpaths: Vec::new(),
+        })
+        .collect();
+    RuleScanSummary {
+        rule_id: id.to_string(),
+        rule_name: id.to_string(),
+        category: category.to_string(),
+        risk: "safe".to_string(),
+        verified_rebuildable: true,
+        default_action: "trash".to_string(),
+        default_selected,
+        total_bytes: items as u64,
+        total_items: items,
+        candidates: all.iter().take(500).cloned().collect(),
+        is_locked_by_process: false,
+        locking_process_name: None,
+        locking_processes: Vec::new(),
+        all_candidates: all,
+    }
+}
+
+/// The CLI cleans every scanned item, not the 500-item preview, and only the
+/// default rule set unless risky rules are asked for.
+#[test]
+fn test_cleanup_candidates_are_uncapped_and_default_only() {
+    let summaries = || {
+        vec![
+            summary_with("temp", "system", true, 1200),
+            summary_with("models", "ai", false, 3),
+        ]
+    };
+
+    let default = RuleEngine::cleanup_candidates(summaries(), None, false);
+    assert_eq!(default.len(), 1200, "all items, not the capped preview");
+    assert!(default.iter().all(|c| c.rule_id == "temp"));
+
+    let all = RuleEngine::cleanup_candidates(summaries(), None, true);
+    assert_eq!(all.len(), 1203);
+
+    let ai = RuleEngine::cleanup_candidates(summaries(), Some("AI"), true);
+    assert_eq!(ai.len(), 3);
+    assert!(RuleEngine::cleanup_candidates(summaries(), Some("ai"), false).is_empty());
+}

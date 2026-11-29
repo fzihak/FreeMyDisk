@@ -131,13 +131,17 @@ impl WindowsPlatform {
 impl PlatformFilesystem for WindowsPlatform {
     #[allow(clippy::permissions_set_readonly_false)]
     fn trash_path(&self, path: &Path) -> Result<(), PlatformError> {
-        let clean =
-            dunce::canonicalize(path).unwrap_or_else(|_| dunce::simplified(path).to_path_buf());
-        if let Ok(metadata) = clean.metadata() {
-            let mut permissions = metadata.permissions();
-            if permissions.readonly() {
-                permissions.set_readonly(false);
-                let _ = std::fs::set_permissions(&clean, permissions);
+        // Resolve only the parent folder. Canonicalizing the whole path would follow
+        // a symlink or junction and send its target (real user data) to the bin.
+        let clean = crate::traits::link_preserving_path(path);
+        // `set_permissions` follows links, so a link's target is never changed.
+        if !crate::traits::is_link_or_reparse_point(&clean) {
+            if let Ok(metadata) = std::fs::symlink_metadata(&clean) {
+                let mut permissions = metadata.permissions();
+                if permissions.readonly() {
+                    permissions.set_readonly(false);
+                    let _ = std::fs::set_permissions(&clean, permissions);
+                }
             }
         }
         trash::delete(&clean).map_err(|e| {
