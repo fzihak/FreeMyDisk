@@ -4,6 +4,82 @@ use std::io::{self, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 
+/// Runs a hidden command and reports whether it exited with success.
+fn cmd_ok(prog: &str, args: &[&str]) -> bool {
+    hidden_cmd(prog)
+        .args(args)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+fn ok_word(ok: bool) -> &'static str {
+    if ok {
+        "ok"
+    } else {
+        "failed"
+    }
+}
+
+/// Deletes the entries of `dir` (only files when `files_only`). Returns
+/// (deleted, failed), or an error when the folder cannot be read.
+fn clear_dir_entries(dir: &std::path::Path, files_only: bool) -> Result<(usize, usize), String> {
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
+    let (mut deleted, mut failed) = (0, 0);
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let removed = if path.is_file() {
+            std::fs::remove_file(&path).is_ok()
+        } else if path.is_dir() && !files_only {
+            std::fs::remove_dir_all(&path).is_ok()
+        } else {
+            continue;
+        };
+        if removed {
+            deleted += 1;
+        } else {
+            failed += 1;
+        }
+    }
+    Ok((deleted, failed))
+}
+
+/// Success when the folder was readable and either nothing failed or something
+/// was removed (files in use are skipped). Fails when nothing could be removed.
+fn cleanup_response(outcome: Result<(usize, usize), String>, what: &str) -> ElevatedResponse {
+    match outcome {
+        Ok((deleted, failed)) => ElevatedResponse {
+            success: failed == 0 || deleted > 0,
+            message: if failed == 0 {
+                format!("Cleaned {} items from {}.", deleted, what)
+            } else {
+                format!(
+                    "Cleaned {} items from {}; {} in use were skipped.",
+                    deleted, what, failed
+                )
+            },
+        },
+        Err(e) => ElevatedResponse {
+            success: false,
+            message: format!("Could not clean {}: {}", what, e),
+        },
+    }
+}
+
+/// Runs `cmd` with `input` written to its stdin and returns its output.
+fn run_with_stdin(mut cmd: std::process::Command, input: &str) -> io::Result<std::process::Output> {
+    use std::process::Stdio;
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(input.as_bytes())?;
+    }
+    child.wait_with_output()
+}
+
 fn hidden_cmd(prog: &str) -> std::process::Command {
     #[cfg(target_os = "windows")]
     {
@@ -101,57 +177,68 @@ fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> Elevate
         }
 
         "network_reset" => {
-            let _ = hidden_cmd("netsh").args(["winsock", "reset"]).output();
-            let _ = hidden_cmd("netsh").args(["int", "ip", "reset"]).output();
+            let winsock = cmd_ok("netsh", &["winsock", "reset"]);
+            let ip = cmd_ok("netsh", &["int", "ip", "reset"]);
             ElevatedResponse {
-                success: true,
-                message: "Winsock catalog and TCP/IP stack reset successfully.".to_string(),
+                success: winsock && ip,
+                message: if winsock && ip {
+                    "Winsock catalog and TCP/IP stack reset successfully.".to_string()
+                } else {
+                    format!(
+                        "Network reset incomplete (winsock: {}, TCP/IP: {}).",
+                        ok_word(winsock),
+                        ok_word(ip)
+                    )
+                },
             }
         }
 
         "clean_software_distribution" => {
             let _ = hidden_cmd("net").args(["stop", "wuauserv"]).output();
-
-            let mut deleted = 0;
-            if let Ok(windir) = std::env::var("WINDIR") {
-                let download_dir = PathBuf::from(windir).join(r"SoftwareDistribution\Download");
-                if let Ok(entries) = std::fs::read_dir(&download_dir) {
-                    for entry in entries.flatten() {
-                        let path = entry.path();
-                        let removed = if path.is_file() {
-                            std::fs::remove_file(&path).is_ok()
-                        } else if path.is_dir() {
-                            std::fs::remove_dir_all(&path).is_ok()
-                        } else {
-                            false
-                        };
-                        if removed {
-                            deleted += 1;
-                        }
-                    }
-                }
-            }
-
+            let outcome = std::env::var("WINDIR")
+                .map_err(|e| e.to_string())
+                .and_then(|windir| {
+                    clear_dir_entries(
+                        &PathBuf::from(windir).join(r"SoftwareDistribution\Download"),
+                        false,
+                    )
+                });
             let _ = hidden_cmd("net").args(["start", "wuauserv"]).output();
-            ElevatedResponse {
-                success: true,
-                message: format!("Cleaned {} items from SoftwareDistribution cache.", deleted),
-            }
+            cleanup_response(outcome, "SoftwareDistribution cache")
         }
 
         "rebuild_search_index" => {
-            let _ = hidden_cmd("net").args(["stop", "wsearch"]).output();
-
+            let stopped = cmd_ok("net", &["stop", "wsearch"]);
+            // Windows 10 keeps the index in Windows.edb, Windows 11 in Windows.db.
+            let mut removed = 0;
+            let mut failed = Vec::new();
             if let Ok(prog_data) = std::env::var("PROGRAMDATA") {
-                let edb_path = PathBuf::from(prog_data)
-                    .join(r"Microsoft\Search\Data\Applications\Windows\Windows.edb");
-                let _ = std::fs::remove_file(edb_path);
+                let dir =
+                    PathBuf::from(prog_data).join(r"Microsoft\Search\Data\Applications\Windows");
+                for name in ["Windows.edb", "Windows.db"] {
+                    match std::fs::remove_file(dir.join(name)) {
+                        Ok(()) => removed += 1,
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                        Err(e) => failed.push(format!("{}: {}", name, e)),
+                    }
+                }
             }
-
-            let _ = hidden_cmd("net").args(["start", "wsearch"]).output();
+            let started = cmd_ok("net", &["start", "wsearch"]);
+            let success = stopped && started && removed > 0 && failed.is_empty();
             ElevatedResponse {
-                success: true,
-                message: "Windows Search Index database reset and indexing restarted.".to_string(),
+                success,
+                message: if success {
+                    "Windows Search Index database reset and indexing restarted.".to_string()
+                } else if removed == 0 && failed.is_empty() {
+                    "No Windows Search index database was found.".to_string()
+                } else {
+                    format!(
+                        "Search index reset incomplete (service stop: {}, restart: {}). {}",
+                        ok_word(stopped),
+                        ok_word(started),
+                        failed.join("; ")
+                    )
+                },
             }
         }
 
@@ -176,52 +263,24 @@ fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> Elevate
         }
 
         "clean_windows_temp" => {
-            let mut deleted = 0;
-            if let Ok(windir) = std::env::var("WINDIR") {
-                let temp_dir = PathBuf::from(windir).join("Temp");
-                if let Ok(entries) = std::fs::read_dir(&temp_dir) {
-                    for entry in entries.flatten() {
-                        let path = entry.path();
-                        let removed = if path.is_file() {
-                            std::fs::remove_file(&path).is_ok()
-                        } else if path.is_dir() {
-                            std::fs::remove_dir_all(&path).is_ok()
-                        } else {
-                            false
-                        };
-                        if removed {
-                            deleted += 1;
-                        }
-                    }
-                }
-            }
-            ElevatedResponse {
-                success: true,
-                message: format!("Cleaned {} items from Windows Temp.", deleted),
-            }
+            let outcome = std::env::var("WINDIR")
+                .map_err(|e| e.to_string())
+                .and_then(|windir| clear_dir_entries(&PathBuf::from(windir).join("Temp"), false));
+            cleanup_response(outcome, "Windows Temp")
         }
 
         "clean_installer_patch_cache" => {
-            let mut deleted = 0;
-            if let Ok(windir) = std::env::var("WINDIR") {
-                let patch_dir = PathBuf::from(windir).join(r"Installer\$PatchCache$");
-                if patch_dir.exists() {
-                    if let Ok(entries) = std::fs::read_dir(&patch_dir) {
-                        for entry in entries.flatten() {
-                            let path = entry.path();
-                            if std::fs::remove_dir_all(&path).is_ok()
-                                || std::fs::remove_file(&path).is_ok()
-                            {
-                                deleted += 1;
-                            }
-                        }
+            let outcome = std::env::var("WINDIR")
+                .map_err(|e| e.to_string())
+                .and_then(|windir| {
+                    let dir = PathBuf::from(windir).join(r"Installer\$PatchCache$");
+                    if dir.exists() {
+                        clear_dir_entries(&dir, false)
+                    } else {
+                        Ok((0, 0))
                     }
-                }
-            }
-            ElevatedResponse {
-                success: true,
-                message: format!("Cleaned {} orphaned patch cache files.", deleted),
-            }
+                });
+            cleanup_response(outcome, "orphaned patch cache")
         }
 
         "dism_component_cleanup" => {
@@ -287,25 +346,19 @@ fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> Elevate
             let _ = hidden_cmd("net").args(["stop", "spooler"]).output();
             let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".to_string());
             let spool_printers = PathBuf::from(windir).join(r"System32\spool\PRINTERS");
-            let mut purged_count = 0;
-            if spool_printers.exists() {
-                if let Ok(entries) = std::fs::read_dir(&spool_printers) {
-                    for entry in entries.flatten() {
-                        let p = entry.path();
-                        if p.is_file() && std::fs::remove_file(&p).is_ok() {
-                            purged_count += 1;
-                        }
-                    }
-                }
+            let outcome = if spool_printers.exists() {
+                clear_dir_entries(&spool_printers, true)
+            } else {
+                Ok((0, 0))
+            };
+            let started = cmd_ok("net", &["start", "spooler"]);
+            let mut resp = cleanup_response(outcome, "printer spool");
+            if !started {
+                resp.success = false;
+                resp.message
+                    .push_str(" The Print Spooler service did not restart.");
             }
-            let _ = hidden_cmd("net").args(["start", "spooler"]).output();
-            ElevatedResponse {
-                success: true,
-                message: format!(
-                    "Cleared {} stuck printer spool files; Print Spooler service restarted.",
-                    purged_count
-                ),
-            }
+            resp
         }
 
         "audio_service_reset" => {
@@ -313,14 +366,21 @@ fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> Elevate
             let _ = hidden_cmd("net")
                 .args(["stop", "AudioEndpointBuilder"])
                 .output();
-            let _ = hidden_cmd("net")
-                .args(["start", "AudioEndpointBuilder"])
-                .output();
-            let _ = hidden_cmd("net").args(["start", "audiosrv"]).output();
+            // Stopping fails when a service is already stopped; only the restart counts.
+            let builder = cmd_ok("net", &["start", "AudioEndpointBuilder"]);
+            let audio = cmd_ok("net", &["start", "audiosrv"]);
             ElevatedResponse {
-                success: true,
-                message: "Windows Audio engine and AudioEndpointBuilder restarted successfully."
-                    .to_string(),
+                success: builder && audio,
+                message: if builder && audio {
+                    "Windows Audio engine and AudioEndpointBuilder restarted successfully."
+                        .to_string()
+                } else {
+                    format!(
+                        "Audio restart incomplete (AudioEndpointBuilder: {}, Windows Audio: {}).",
+                        ok_word(builder),
+                        ok_word(audio)
+                    )
+                },
             }
         }
 
@@ -568,20 +628,10 @@ fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> Elevate
                 clean_path
             );
 
-            let temp_script =
-                std::env::temp_dir().join(format!("fmd_diskpart_{}.txt", std::process::id()));
-            if std::fs::write(&temp_script, &diskpart_script).is_err() {
-                return ElevatedResponse {
-                    success: false,
-                    message: "Failed to write temporary diskpart script".to_string(),
-                };
-            }
-
-            let output = hidden_cmd("diskpart")
-                .args(["/s", &temp_script.to_string_lossy()])
-                .output();
-
-            let _ = std::fs::remove_file(&temp_script);
+            // The script goes through stdin. A script file in the user's %TEMP%
+            // could be swapped by an unelevated process before diskpart (running
+            // as admin) reads it.
+            let output = run_with_stdin(hidden_cmd("diskpart"), &diskpart_script);
 
             match output {
                 Ok(out) => {
@@ -825,5 +875,44 @@ mod sid_tests {
         assert!(!is_valid_user_sid("S-1-5-21-1-2-3-1001/x"));
         assert!(!is_valid_user_sid("S-1-5-21--1001"));
         assert!(!is_valid_user_sid(""));
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod stdin_tests {
+    use super::{hidden_cmd, run_with_stdin};
+
+    #[test]
+    fn script_is_passed_through_stdin() {
+        let mut cmd = hidden_cmd("findstr");
+        cmd.arg("compact");
+        let out = run_with_stdin(cmd, "select vdisk\r\ncompact vdisk\r\nexit\r\n").unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("compact vdisk"));
+        assert!(!text.contains("select vdisk"));
+    }
+}
+
+#[cfg(test)]
+mod cleanup_outcome_tests {
+    use super::{cleanup_response, clear_dir_entries};
+
+    #[test]
+    fn an_unreadable_folder_is_a_failure() {
+        let missing = std::env::temp_dir().join("fmd_no_such_dir_for_test");
+        let resp = cleanup_response(clear_dir_entries(&missing, false), "x");
+        assert!(!resp.success);
+    }
+
+    #[test]
+    fn cleared_entries_are_counted() {
+        let dir = std::env::temp_dir().join(format!("fmd_helper_test_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a"), b"1").unwrap();
+        assert_eq!(clear_dir_entries(&dir, true).unwrap(), (1, 0));
+        assert_eq!(clear_dir_entries(&dir, false).unwrap(), (1, 0));
+        let _ = std::fs::remove_dir(&dir);
+        assert!(!cleanup_response(Ok((0, 3)), "x").success);
+        assert!(cleanup_response(Ok((2, 3)), "x").success);
     }
 }

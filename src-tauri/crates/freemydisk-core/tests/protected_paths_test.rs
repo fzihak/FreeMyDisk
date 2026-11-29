@@ -160,3 +160,17 @@ fn test_unix_system_and_home_folders_are_protected() {
         &home.join("Documents").join("old-report.pdf")
     ));
 }
+
+#[cfg(target_os = "windows")]
+#[test]
+fn test_windows_temp_exception_matches_whole_folder_names_only() {
+    let win = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
+    let inside_temp = Path::new(&win).join(r"Temp\old_installer.log");
+    assert!(!ProtectedPathRegistry::is_protected(&inside_temp));
+
+    let look_alike = Path::new(&win).join(r"TempXYZ\important.dll");
+    assert!(
+        ProtectedPathRegistry::is_protected(&look_alike),
+        "a folder that only starts with Temp is still part of Windows"
+    );
+}

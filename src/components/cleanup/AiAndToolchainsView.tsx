@@ -95,7 +95,7 @@ export const AiAndToolchainsView: React.FC = () => {
       const res = await invoke<AiModelInfo[]>("scan_ai_models");
       setModels(res || []);
     } catch (e: any) {
-      toast.error("AI Scan Failed", String(e));
+      toast.error(t.aiAndToolchains.aiScanFailed, String(e));
     } finally {
       setLoadingAi(false);
     }
@@ -107,7 +107,7 @@ export const AiAndToolchainsView: React.FC = () => {
       const res = await invoke<RustToolchainScanResult>("scan_rust_toolchains");
       setRustData(res);
     } catch (e: any) {
-      toast.error("Rust Toolchains Scan Failed", String(e));
+      toast.error(t.aiAndToolchains.rustScanFailed, String(e));
     } finally {
       setLoadingRust(false);
     }
@@ -119,7 +119,7 @@ export const AiAndToolchainsView: React.FC = () => {
       const res = await invoke<CondaCacheInfo>("scan_conda_cache");
       setCondaData(res);
     } catch (e: any) {
-      toast.error("Conda Scan Failed", String(e));
+      toast.error(t.aiAndToolchains.condaScanFailed, String(e));
     } finally {
       setLoadingConda(false);
     }
@@ -141,7 +141,7 @@ export const AiAndToolchainsView: React.FC = () => {
       );
       setModels((prev) => prev.filter((m) => m.path !== path));
     } catch (e: any) {
-      toast.error("Delete Failed", String(e));
+      toast.error(t.aiAndToolchains.deleteFailed, String(e));
     } finally {
       setDeletingModelPath(null);
       setConfirmTarget(null);
@@ -161,7 +161,7 @@ export const AiAndToolchainsView: React.FC = () => {
       );
       scanRustToolchains();
     } catch (e: any) {
-      toast.error("Uninstall Failed", String(e));
+      toast.error(t.aiAndToolchains.uninstallFailed, String(e));
     } finally {
       setDeletingToolchainName(null);
       setConfirmTarget(null);
@@ -178,7 +178,7 @@ export const AiAndToolchainsView: React.FC = () => {
       );
       scanConda();
     } catch (e: any) {
-      toast.error("Conda Clean Failed", String(e));
+      toast.error(t.aiAndToolchains.condaCleanFailed, String(e));
     } finally {
       setCleaningConda(false);
       setConfirmTarget(null);

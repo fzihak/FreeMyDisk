@@ -242,10 +242,10 @@ export const CleanupPage: React.FC = () => {
       const closed = await invoke<number>("close_all_locking_processes", {
         processNames: lockedNames,
       });
-      toast.success("Applications Closed", `Closed ${closed} active application(s) to unlock cache directories.`);
+      toast.success(t.cleanup.appsClosedTitle, fill(t.cleanup.appsClosedDesc, { count: closed }));
       handleScan();
     } catch (e) {
-      toast.error("Failed to Close", String(e));
+      toast.error(t.cleanup.closeFailedTitle, String(e));
     }
   };
 
@@ -259,7 +259,7 @@ export const CleanupPage: React.FC = () => {
         toast.error(t.cleanup.trashFailedTitle, outcome.error ?? "");
       }
     } catch (e) {
-      toast.error("Retry Failed", String(e));
+      toast.error(t.cleanup.retryFailedTitle, String(e));
     } finally {
       setResolvingPath(false);
     }
@@ -275,7 +275,7 @@ export const CleanupPage: React.FC = () => {
         toast.error(t.cleanup.trashFailedTitle, outcome.error ?? "");
       }
     } catch (e) {
-      toast.error("Permanent Delete Failed", String(e));
+      toast.error(t.cleanup.permanentDeleteFailedTitle, String(e));
     } finally {
       setResolvingPath(false);
     }
@@ -285,13 +285,13 @@ export const CleanupPage: React.FC = () => {
     try {
       const closed = await invoke<boolean>("close_locking_process", { processName });
       if (closed) {
-        toast.success("Process Closed", `Closed ${processName} to unlock cache directories.`);
+        toast.success(t.cleanup.processClosedTitle, fill(t.cleanup.processClosedDesc, { app: processName }));
       } else {
-        toast.info("Process Status", `${processName} is not running.`);
+        toast.info(t.cleanup.processNotRunningTitle, fill(t.cleanup.processNotRunningDesc, { app: processName }));
       }
       handleScan();
     } catch (e) {
-      toast.error("Close Failed", String(e));
+      toast.error(t.cleanup.closeFailedTitle, String(e));
     }
   };
 
@@ -326,8 +326,15 @@ export const CleanupPage: React.FC = () => {
   );
   const lockedRuleCount = summaries.filter((r) => r.is_locked_by_process).length;
 
-  const riskLabel = (risk: string) =>
-    risk === "safe" ? t.cleanup.riskSafe : risk === "low" ? t.cleanup.riskLow : t.cleanup.riskCache;
+  // build.rs only accepts these four risk values.
+  const riskLabel = (risk: string) => {
+    switch (risk) {
+      case "safe": return t.cleanup.riskSafe;
+      case "low": return t.cleanup.riskLow;
+      case "recoverable": return t.cleanup.riskRecoverable;
+      default: return t.cleanup.riskModerate;
+    }
+  };
 
   const openConfirmOrClean = () => {
     if (confirmBeforeDelete) {
@@ -775,6 +782,12 @@ export const CleanupPage: React.FC = () => {
                 </span>
               </div>
             </div>
+
+            {selectedRuleIds.has("windows_recycle_bin") && (
+              <p role="alert" className="text-sm text-[var(--brand-amber)]">
+                {t.cleanup.emptyBinPermanent}
+              </p>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <WinUIButton variant="standard" onClick={() => setShowConfirmModal(false)} disabled={cleaning}>

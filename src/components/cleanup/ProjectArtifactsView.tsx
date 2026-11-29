@@ -97,7 +97,7 @@ export const ProjectArtifactsView: React.FC = () => {
       const errStr = String(e || "");
       if (!errStr.toLowerCase().includes("cancel")) {
         console.error("Project scan error:", e);
-        toast.error("Scan Failed", String(e));
+        toast.error(t.projectArtifacts.scanFailedTitle, String(e));
       }
     } finally {
       setScanning(false);
@@ -211,7 +211,7 @@ export const ProjectArtifactsView: React.FC = () => {
       );
     } catch (e) {
       console.error("Cleanup error:", e);
-      toast.error("Cleanup Failed", String(e));
+      toast.error(t.projectArtifacts.cleanupFailedTitle, String(e));
     } finally {
       setCleaning(false);
     }

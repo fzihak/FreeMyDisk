@@ -80,6 +80,18 @@ pub fn detect_drive_media(_drive_letter: char) -> DriveMedia {
 
 /// Triggers background Windows storage optimization (TRIM on SSDs)
 /// after large batch cleanup sessions to ensure optimal flash wear-leveling.
+/// Drive letter of a local path (`C:\x`, `\?\D:\x`), uppercased. `None` for UNC
+/// and relative paths.
+pub fn drive_letter_of(path: &std::path::Path) -> Option<char> {
+    let s = path.to_string_lossy();
+    let s = s.strip_prefix(r"\?\").unwrap_or(&s);
+    let mut chars = s.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), Some(':')) if c.is_ascii_alphabetic() => Some(c.to_ascii_uppercase()),
+        _ => None,
+    }
+}
+
 pub fn trigger_background_trim_if_ssd(drive_letter: char) {
     #[cfg(target_os = "windows")]
     {
@@ -95,4 +107,18 @@ pub fn trigger_background_trim_if_ssd(drive_letter: char) {
     }
     #[cfg(not(target_os = "windows"))]
     let _ = drive_letter;
+}
+
+#[cfg(test)]
+mod drive_letter_tests {
+    use super::drive_letter_of;
+    use std::path::Path;
+
+    #[test]
+    fn drive_letters_are_read_from_local_paths_only() {
+        assert_eq!(drive_letter_of(Path::new(r"d:\Cache\x")), Some('D'));
+        assert_eq!(drive_letter_of(Path::new(r"\?\E:\long\path")), Some('E'));
+        assert_eq!(drive_letter_of(Path::new(r"\server\share\x")), None);
+        assert_eq!(drive_letter_of(Path::new("relative")), None);
+    }
 }

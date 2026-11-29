@@ -71,8 +71,9 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         dry_run: bool,
 
-        /// Send files to OS Recycle Bin / Trash (Default: true)
-        #[arg(long, default_value_t = true)]
+        /// Send every item to the Recycle Bin (default: true). Pass
+        /// `--always-trash=false` to let rules marked permanent delete directly.
+        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
         always_trash: bool,
 
         /// Permanently delete files (Overrides always-trash with atomic staging)
@@ -794,6 +795,13 @@ fn print_disposal_summary(summary: &DisposalSummary, format: OutputFormat) {
                 "  • Space Recovered: {}",
                 format_bytes(summary.total_freed_bytes).green().bold()
             );
+            // Items sent to the Recycle Bin still use disk space until it is emptied.
+            if summary.recycled_bytes > 0 {
+                println!(
+                    "  • Moved to Recycle Bin: {} (freed when the Recycle Bin is emptied)",
+                    format_bytes(summary.recycled_bytes).green().bold()
+                );
+            }
 
             if !summary.failed_trash_paths.is_empty() {
                 println!(
@@ -2442,5 +2450,28 @@ fn handle_virtualization(_list: bool, compact: Option<String>, format: OutputFor
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod arg_tests {
+    use super::{Cli, Commands};
+    use clap::Parser;
+
+    fn always_trash(args: &[&str]) -> bool {
+        let mut full = vec!["freemydisk", "clean"];
+        full.extend_from_slice(args);
+        match Cli::try_parse_from(full).unwrap().command {
+            Commands::Clean { always_trash, .. } => always_trash,
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn always_trash_defaults_on_and_can_be_turned_off() {
+        assert!(always_trash(&[]));
+        assert!(always_trash(&["--always-trash=true"]));
+        assert!(!always_trash(&["--always-trash=false"]));
+        assert!(!always_trash(&["--always-trash", "false"]));
     }
 }

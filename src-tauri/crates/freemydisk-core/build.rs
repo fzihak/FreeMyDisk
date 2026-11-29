@@ -139,6 +139,17 @@ fn validate_rule_file(path: &Path, seen_ids: &mut HashSet<String>) {
     }
 
     let risk = rule_table.get("risk").and_then(|v| v.as_str()).unwrap();
+    // The UI labels and the disposal route only know these values.
+    const RISKS: [&str; 4] = ["safe", "low", "moderate", "recoverable"];
+    if !RISKS.contains(&risk) {
+        panic!(
+            "Rule '{}' in '{}' has unknown risk '{}' (expected one of {:?})",
+            id,
+            path.display(),
+            risk,
+            RISKS
+        );
+    }
     let verified_rebuildable = rule_table
         .get("verified_rebuildable")
         .and_then(|v| v.as_bool())
@@ -168,6 +179,15 @@ fn validate_rule_file(path: &Path, seen_ids: &mut HashSet<String>) {
             panic!(
                 "Rule '{}' specifies disposal.default_action = 'permanent' without verified_rebuildable = true",
                 id
+            );
+        }
+
+        // The disposal engine takes the permanent route only for these risks;
+        // anything else would always go to the Recycle Bin despite the rule.
+        if default_action == "permanent" && risk != "safe" && risk != "recoverable" {
+            panic!(
+                "Rule '{}' specifies disposal.default_action = 'permanent' but risk is '{}' (must be 'safe' or 'recoverable')",
+                id, risk
             );
         }
     }

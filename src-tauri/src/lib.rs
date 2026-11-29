@@ -250,6 +250,13 @@ fn get_lock_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(lock_dir)
 }
 
+/// Takes the cross-process disposal lock shared with the CLI. `None` when another
+/// process is disposing of files right now.
+fn try_disposal_lock(app: &AppHandle) -> Option<Box<dyn std::any::Any + Send + Sync>> {
+    let lock_path = get_lock_dir(app).ok()?.join("freemydisk_disposal.lock");
+    get_platform().acquire_cross_process_lock(&lock_path).ok()
+}
+
 #[tauri::command]
 fn get_recovery_status(app: AppHandle) -> Result<RecoveryStatus, String> {
     let journal = get_journal(&app)?;
@@ -321,7 +328,10 @@ async fn remediate_interrupted_session(
     app: AppHandle,
 ) -> Result<Vec<freemydisk_core::filesystem::journal::RemediationResult>, String> {
     let journal = get_journal(&app)?;
+    let lock = try_disposal_lock(&app)
+        .ok_or_else(|| "Another cleanup is running. Try again when it finishes.".to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _lock = lock;
         journal.remediate_staged_crashes().map_err(ipc_error)
     })
     .await
@@ -692,8 +702,21 @@ async fn execute_cleanup_rules(
             }
         }
 
+        // Emptying the bin is a disposal too: hold the shared lock so it never
+        // runs while the CLI is cleaning. The lock is released before the plan
+        // below takes it again.
         let recycle_bin_result = if empty_recycle_bin {
-            empty_recycle_bin_journaled(&journal)
+            let lock_path = lock_dir.join("freemydisk_disposal.lock");
+            match platform.acquire_cross_process_lock(&lock_path) {
+                Ok(_lock) => empty_recycle_bin_journaled(&journal),
+                Err(_) => Some(DisposalItemResult {
+                    path: recycle_bin_path(),
+                    success: false,
+                    bytes_freed: 0,
+                    route_used: "permanent".to_string(),
+                    error: Some("Another cleanup is running.".to_string()),
+                }),
+            }
         } else {
             None
         };
@@ -748,8 +771,17 @@ async fn execute_cleanup_rules(
                 error: Some(NEEDS_ADMIN_REASON.to_string()),
             }));
 
+        // TRIM the drives that were actually cleaned, not only C:.
         if summary.total_freed_bytes >= 5 * 1024 * 1024 * 1024 {
-            freemydisk_platform::storage_optim::trigger_background_trim_if_ssd('C');
+            let drives: std::collections::BTreeSet<char> = summary
+                .results
+                .iter()
+                .filter(|r| r.bytes_freed > 0)
+                .filter_map(|r| freemydisk_platform::storage_optim::drive_letter_of(&r.path))
+                .collect();
+            for drive in drives {
+                freemydisk_platform::storage_optim::trigger_background_trim_if_ssd(drive);
+            }
         }
         let _ = platform.refresh_shell();
 
@@ -777,7 +809,6 @@ async fn execute_cleanup_rules(
     res
 }
 
-#[cfg(target_os = "windows")]
 fn recycle_bin_path() -> PathBuf {
     let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
     PathBuf::from(format!(r"{}\$Recycle.Bin", drive.trim_end_matches('\\')))
@@ -835,18 +866,26 @@ async fn retry_failed_trash(app: AppHandle, path: String) -> Result<DisposalItem
     let journal = get_journal(&app)?;
     let failed_trash = app.state::<FailedTrashRegistry>().inner().clone();
     let lock_dir = get_lock_dir(&app)?;
+    let pb = PathBuf::from(&path);
+    // Same rule as force_delete_permanently: only items whose trash failed.
+    if !failed_trash.contains(&pb) {
+        return Err(
+            "Retry is only available for items that could not be moved to the Recycle Bin."
+                .to_string(),
+        );
+    }
     let res = tauri::async_runtime::spawn_blocking(move || {
         let platform = get_platform();
 
-        let pb = PathBuf::from(&path);
-        let size = pb.metadata().map(|m| m.len()).unwrap_or(0);
+        let is_dir = pb.symlink_metadata().map(|m| m.is_dir()).unwrap_or(false);
+        let size = freemydisk_core::cleanup::disposal::measure_size(&pb);
         let canon = freemydisk_core::shared::paths::normalize_path(&pb);
 
         let item = freemydisk_core::cleanup::plan::CleanupPlanItem {
             original_path: pb,
             canonical_path: canon,
             size_bytes: size,
-            is_dir: false,
+            is_dir,
             matched_rules: vec!["retry_trash".to_string()],
             default_action: "trash".to_string(),
             verified_rebuildable: false,
@@ -2266,7 +2305,11 @@ pub fn run() {
 
             // Self-Healing on Boot (§12.3):
             // Check dirty shutdown and auto-remediate stranded staging files
-            if let Ok(journal) = get_journal(app.handle()) {
+            // Skipped while another process (the CLI) holds the disposal lock:
+            // its in-flight rows belong to a cleanup that is still running.
+            if let (Ok(journal), Some(_lock)) =
+                (get_journal(app.handle()), try_disposal_lock(app.handle()))
+            {
                 if let Ok(results) = journal.self_heal_on_boot() {
                     if !results.is_empty() {
                         log::info!(

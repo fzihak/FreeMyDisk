@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
 
 /// Splits a path or pattern into lowercase segments; `\` and `/` are equivalent.
+/// Lowercasing is Unicode-aware, as Windows paths are case-insensitive beyond
+/// ASCII (`Ü` matches `ü`).
 fn segments(s: &str) -> Vec<String> {
     s.replace('\\', "/")
-        .to_ascii_lowercase()
+        .to_lowercase()
         .split('/')
         .filter(|seg| !seg.is_empty())
         .map(str::to_string)
@@ -191,6 +193,15 @@ pub fn filter_protected_subpaths(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn non_ascii_names_match_case_insensitively() {
+        assert!(glob_match(
+            r"C:\Users\JÜRGEN\AppData\Local\Temp\*",
+            r"c:\users\jürgen\appdata\local\temp\x.tmp"
+        ));
+        assert!(glob_match("**/ÉTÉ/*.log", "d:/été/a.log"));
+    }
 
     #[test]
     fn star_stays_inside_one_segment() {

@@ -107,9 +107,10 @@ const controlClass =
 
 export const LargeFilesPage: React.FC = () => {
   const { t } = useI18nStore();
-  const { confirmBeforeDelete } = useSettingsStore();
+  const { confirmBeforeDelete, largeFileThresholdMb } = useSettingsStore();
   const [volumes, setVolumes] = useState<StorageVolumeInfo[]>([]);
-  const [minSizeMb, setMinSizeMb] = useState<number>(100);
+  // Starts at the threshold chosen in Settings; the picker changes it for this visit.
+  const [minSizeMb, setMinSizeMb] = useState<number>(largeFileThresholdMb);
   const [selectedDrive, setSelectedDrive] = useState<string>("ALL");
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");

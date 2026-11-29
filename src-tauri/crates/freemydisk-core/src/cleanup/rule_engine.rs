@@ -60,6 +60,133 @@ impl Default for RuleEngine {
     }
 }
 
+/// Every cleanup rule TOML shipped with the app. A test checks that this list
+/// matches the files under `rules/filesystem` and that each one parses.
+const BUILTIN_TOMLS: &[&str] = &[
+    include_str!("../../rules/filesystem/windows/ai/chatgpt_desktop.toml"),
+    include_str!("../../rules/filesystem/windows/ai/claude_code.toml"),
+    include_str!("../../rules/filesystem/windows/ai/codex.toml"),
+    include_str!("../../rules/filesystem/windows/ai/comfyui.toml"),
+    include_str!("../../rules/filesystem/windows/ai/copilot.toml"),
+    include_str!("../../rules/filesystem/windows/ai/cursor.toml"),
+    include_str!("../../rules/filesystem/windows/ai/gemini.toml"),
+    include_str!("../../rules/filesystem/windows/ai/huggingface.toml"),
+    include_str!("../../rules/filesystem/windows/ai/huggingface_xet.toml"),
+    include_str!("../../rules/filesystem/windows/ai/lmstudio.toml"),
+    include_str!("../../rules/filesystem/windows/ai/ollama.toml"),
+    include_str!("../../rules/filesystem/windows/ai/openwebui.toml"),
+    include_str!("../../rules/filesystem/windows/application/adobe.toml"),
+    include_str!("../../rules/filesystem/windows/application/battle_net.toml"),
+    include_str!("../../rules/filesystem/windows/application/chatgpt.toml"),
+    include_str!("../../rules/filesystem/windows/application/creative_cloud.toml"),
+    include_str!("../../rules/filesystem/windows/application/discord.toml"),
+    include_str!("../../rules/filesystem/windows/application/discord_canary.toml"),
+    include_str!("../../rules/filesystem/windows/application/dropbox.toml"),
+    include_str!("../../rules/filesystem/windows/application/ea_app.toml"),
+    include_str!("../../rules/filesystem/windows/application/electron_apps.toml"),
+    include_str!("../../rules/filesystem/windows/application/electron_updater.toml"),
+    include_str!("../../rules/filesystem/windows/application/epic_games.toml"),
+    include_str!("../../rules/filesystem/windows/application/figma.toml"),
+    include_str!("../../rules/filesystem/windows/application/gog.toml"),
+    include_str!("../../rules/filesystem/windows/application/google_drive.toml"),
+    include_str!("../../rules/filesystem/windows/application/itchio.toml"),
+    include_str!("../../rules/filesystem/windows/application/linear.toml"),
+    include_str!("../../rules/filesystem/windows/application/notion.toml"),
+    include_str!("../../rules/filesystem/windows/application/obs.toml"),
+    include_str!("../../rules/filesystem/windows/application/obsidian.toml"),
+    include_str!("../../rules/filesystem/windows/application/onedrive.toml"),
+    include_str!("../../rules/filesystem/windows/application/outlook_new.toml"),
+    include_str!("../../rules/filesystem/windows/application/postman.toml"),
+    include_str!("../../rules/filesystem/windows/application/signal.toml"),
+    include_str!("../../rules/filesystem/windows/application/skype.toml"),
+    include_str!("../../rules/filesystem/windows/application/slack.toml"),
+    include_str!("../../rules/filesystem/windows/application/spotify.toml"),
+    include_str!("../../rules/filesystem/windows/application/spotify_offline.toml"),
+    include_str!("../../rules/filesystem/windows/application/steam.toml"),
+    include_str!("../../rules/filesystem/windows/application/sublime_text.toml"),
+    include_str!("../../rules/filesystem/windows/application/teams.toml"),
+    include_str!("../../rules/filesystem/windows/application/telegram.toml"),
+    include_str!("../../rules/filesystem/windows/application/thunderbird.toml"),
+    include_str!("../../rules/filesystem/windows/application/todoist.toml"),
+    include_str!("../../rules/filesystem/windows/application/twitch.toml"),
+    include_str!("../../rules/filesystem/windows/application/vlc.toml"),
+    include_str!("../../rules/filesystem/windows/application/vscode.toml"),
+    include_str!("../../rules/filesystem/windows/application/vscode_insiders.toml"),
+    include_str!("../../rules/filesystem/windows/application/wechat.toml"),
+    include_str!("../../rules/filesystem/windows/application/whatsapp.toml"),
+    include_str!("../../rules/filesystem/windows/application/wps.toml"),
+    include_str!("../../rules/filesystem/windows/application/zoom.toml"),
+    include_str!("../../rules/filesystem/windows/browser/arc.toml"),
+    include_str!("../../rules/filesystem/windows/browser/brave.toml"),
+    include_str!("../../rules/filesystem/windows/browser/brave_offline.toml"),
+    include_str!("../../rules/filesystem/windows/browser/chrome.toml"),
+    include_str!("../../rules/filesystem/windows/browser/chrome_offline.toml"),
+    include_str!("../../rules/filesystem/windows/browser/chromium.toml"),
+    include_str!("../../rules/filesystem/windows/browser/duckduckgo.toml"),
+    include_str!("../../rules/filesystem/windows/browser/edge.toml"),
+    include_str!("../../rules/filesystem/windows/browser/edge_offline.toml"),
+    include_str!("../../rules/filesystem/windows/browser/firefox.toml"),
+    include_str!("../../rules/filesystem/windows/browser/floorp.toml"),
+    include_str!("../../rules/filesystem/windows/browser/librewolf.toml"),
+    include_str!("../../rules/filesystem/windows/browser/opera.toml"),
+    include_str!("../../rules/filesystem/windows/browser/opera_gx.toml"),
+    include_str!("../../rules/filesystem/windows/browser/samsung_internet.toml"),
+    include_str!("../../rules/filesystem/windows/browser/tor.toml"),
+    include_str!("../../rules/filesystem/windows/browser/vivaldi.toml"),
+    include_str!("../../rules/filesystem/windows/browser/waterfox.toml"),
+    include_str!("../../rules/filesystem/windows/browser/yandex.toml"),
+    include_str!("../../rules/filesystem/windows/container/docker.toml"),
+    include_str!("../../rules/filesystem/windows/container/docker_build_cache.toml"),
+    include_str!("../../rules/filesystem/windows/container/podman.toml"),
+    include_str!("../../rules/filesystem/windows/container/rancher.toml"),
+    include_str!("../../rules/filesystem/windows/development/android.toml"),
+    include_str!("../../rules/filesystem/windows/development/build_accelerator.toml"),
+    include_str!("../../rules/filesystem/windows/development/bun.toml"),
+    include_str!("../../rules/filesystem/windows/development/cargo.toml"),
+    include_str!("../../rules/filesystem/windows/development/ccache.toml"),
+    include_str!("../../rules/filesystem/windows/development/chocolatey_cache.toml"),
+    include_str!("../../rules/filesystem/windows/development/composer.toml"),
+    include_str!("../../rules/filesystem/windows/development/conda.toml"),
+    include_str!("../../rules/filesystem/windows/development/copilot_cli.toml"),
+    include_str!("../../rules/filesystem/windows/development/dart.toml"),
+    include_str!("../../rules/filesystem/windows/development/deno.toml"),
+    include_str!("../../rules/filesystem/windows/development/devcontainer.toml"),
+    include_str!("../../rules/filesystem/windows/development/flutter.toml"),
+    include_str!("../../rules/filesystem/windows/development/golang.toml"),
+    include_str!("../../rules/filesystem/windows/development/gradle.toml"),
+    include_str!("../../rules/filesystem/windows/development/jetbrains.toml"),
+    include_str!("../../rules/filesystem/windows/development/localwp.toml"),
+    include_str!("../../rules/filesystem/windows/development/maven.toml"),
+    include_str!("../../rules/filesystem/windows/development/npm.toml"),
+    include_str!("../../rules/filesystem/windows/development/nuget.toml"),
+    include_str!("../../rules/filesystem/windows/development/php_composer_vcs.toml"),
+    include_str!("../../rules/filesystem/windows/development/pip.toml"),
+    include_str!("../../rules/filesystem/windows/development/playwright.toml"),
+    include_str!("../../rules/filesystem/windows/development/pnpm.toml"),
+    include_str!("../../rules/filesystem/windows/development/rider.toml"),
+    include_str!("../../rules/filesystem/windows/development/ruby.toml"),
+    include_str!("../../rules/filesystem/windows/development/rustup_tmp.toml"),
+    include_str!("../../rules/filesystem/windows/development/sccache.toml"),
+    include_str!("../../rules/filesystem/windows/development/scoop_cache.toml"),
+    include_str!("../../rules/filesystem/windows/development/uv.toml"),
+    include_str!("../../rules/filesystem/windows/development/visual_studio.toml"),
+    include_str!("../../rules/filesystem/windows/development/yarn.toml"),
+    include_str!("../../rules/filesystem/windows/system/crash_dumps.toml"),
+    include_str!("../../rules/filesystem/windows/system/d3d_shaders.toml"),
+    include_str!("../../rules/filesystem/windows/system/delivery_optimization.toml"),
+    include_str!("../../rules/filesystem/windows/system/event_logs.toml"),
+    include_str!("../../rules/filesystem/windows/system/font_cache.toml"),
+    include_str!("../../rules/filesystem/windows/system/installer_cache.toml"),
+    include_str!("../../rules/filesystem/windows/system/search_index_temp.toml"),
+    include_str!("../../rules/filesystem/windows/system/shader_cache.toml"),
+    include_str!("../../rules/filesystem/windows/system/stale_downloads.toml"),
+    include_str!("../../rules/filesystem/windows/system/temp.toml"),
+    include_str!("../../rules/filesystem/windows/system/thumbnails.toml"),
+    include_str!("../../rules/filesystem/windows/system/updaters.toml"),
+    include_str!("../../rules/filesystem/windows/system/windows_error_reporting.toml"),
+    include_str!("../../rules/filesystem/windows/system/windows_update_cache.toml"),
+];
+
 impl RuleEngine {
     pub fn new() -> Self {
         let mut engine = Self { rules: Vec::new() };
@@ -86,134 +213,11 @@ impl RuleEngine {
     }
 
     pub fn load_builtin_rules(&mut self) {
-        const BUILTIN_TOMLS: &[&str] = &[
-            include_str!("../../rules/filesystem/windows/ai/chatgpt_desktop.toml"),
-            include_str!("../../rules/filesystem/windows/ai/claude_code.toml"),
-            include_str!("../../rules/filesystem/windows/ai/codex.toml"),
-            include_str!("../../rules/filesystem/windows/ai/comfyui.toml"),
-            include_str!("../../rules/filesystem/windows/ai/copilot.toml"),
-            include_str!("../../rules/filesystem/windows/ai/cursor.toml"),
-            include_str!("../../rules/filesystem/windows/ai/gemini.toml"),
-            include_str!("../../rules/filesystem/windows/ai/huggingface.toml"),
-            include_str!("../../rules/filesystem/windows/ai/huggingface_xet.toml"),
-            include_str!("../../rules/filesystem/windows/ai/lmstudio.toml"),
-            include_str!("../../rules/filesystem/windows/ai/ollama.toml"),
-            include_str!("../../rules/filesystem/windows/ai/openwebui.toml"),
-            include_str!("../../rules/filesystem/windows/application/adobe.toml"),
-            include_str!("../../rules/filesystem/windows/application/battle_net.toml"),
-            include_str!("../../rules/filesystem/windows/application/chatgpt.toml"),
-            include_str!("../../rules/filesystem/windows/application/creative_cloud.toml"),
-            include_str!("../../rules/filesystem/windows/application/discord.toml"),
-            include_str!("../../rules/filesystem/windows/application/discord_canary.toml"),
-            include_str!("../../rules/filesystem/windows/application/dropbox.toml"),
-            include_str!("../../rules/filesystem/windows/application/ea_app.toml"),
-            include_str!("../../rules/filesystem/windows/application/electron_apps.toml"),
-            include_str!("../../rules/filesystem/windows/application/electron_updater.toml"),
-            include_str!("../../rules/filesystem/windows/application/epic_games.toml"),
-            include_str!("../../rules/filesystem/windows/application/figma.toml"),
-            include_str!("../../rules/filesystem/windows/application/gog.toml"),
-            include_str!("../../rules/filesystem/windows/application/google_drive.toml"),
-            include_str!("../../rules/filesystem/windows/application/itchio.toml"),
-            include_str!("../../rules/filesystem/windows/application/linear.toml"),
-            include_str!("../../rules/filesystem/windows/application/notion.toml"),
-            include_str!("../../rules/filesystem/windows/application/obs.toml"),
-            include_str!("../../rules/filesystem/windows/application/obsidian.toml"),
-            include_str!("../../rules/filesystem/windows/application/onedrive.toml"),
-            include_str!("../../rules/filesystem/windows/application/outlook_new.toml"),
-            include_str!("../../rules/filesystem/windows/application/postman.toml"),
-            include_str!("../../rules/filesystem/windows/application/signal.toml"),
-            include_str!("../../rules/filesystem/windows/application/skype.toml"),
-            include_str!("../../rules/filesystem/windows/application/slack.toml"),
-            include_str!("../../rules/filesystem/windows/application/spotify.toml"),
-            include_str!("../../rules/filesystem/windows/application/spotify_offline.toml"),
-            include_str!("../../rules/filesystem/windows/application/steam.toml"),
-            include_str!("../../rules/filesystem/windows/application/sublime_text.toml"),
-            include_str!("../../rules/filesystem/windows/application/teams.toml"),
-            include_str!("../../rules/filesystem/windows/application/telegram.toml"),
-            include_str!("../../rules/filesystem/windows/application/thunderbird.toml"),
-            include_str!("../../rules/filesystem/windows/application/todoist.toml"),
-            include_str!("../../rules/filesystem/windows/application/twitch.toml"),
-            include_str!("../../rules/filesystem/windows/application/vlc.toml"),
-            include_str!("../../rules/filesystem/windows/application/vscode.toml"),
-            include_str!("../../rules/filesystem/windows/application/vscode_insiders.toml"),
-            include_str!("../../rules/filesystem/windows/application/wechat.toml"),
-            include_str!("../../rules/filesystem/windows/application/whatsapp.toml"),
-            include_str!("../../rules/filesystem/windows/application/wps.toml"),
-            include_str!("../../rules/filesystem/windows/application/zoom.toml"),
-            include_str!("../../rules/filesystem/windows/browser/arc.toml"),
-            include_str!("../../rules/filesystem/windows/browser/brave.toml"),
-            include_str!("../../rules/filesystem/windows/browser/brave_offline.toml"),
-            include_str!("../../rules/filesystem/windows/browser/chrome.toml"),
-            include_str!("../../rules/filesystem/windows/browser/chrome_offline.toml"),
-            include_str!("../../rules/filesystem/windows/browser/chromium.toml"),
-            include_str!("../../rules/filesystem/windows/browser/duckduckgo.toml"),
-            include_str!("../../rules/filesystem/windows/browser/edge.toml"),
-            include_str!("../../rules/filesystem/windows/browser/edge_offline.toml"),
-            include_str!("../../rules/filesystem/windows/browser/firefox.toml"),
-            include_str!("../../rules/filesystem/windows/browser/floorp.toml"),
-            include_str!("../../rules/filesystem/windows/browser/librewolf.toml"),
-            include_str!("../../rules/filesystem/windows/browser/opera.toml"),
-            include_str!("../../rules/filesystem/windows/browser/opera_gx.toml"),
-            include_str!("../../rules/filesystem/windows/browser/samsung_internet.toml"),
-            include_str!("../../rules/filesystem/windows/browser/tor.toml"),
-            include_str!("../../rules/filesystem/windows/browser/vivaldi.toml"),
-            include_str!("../../rules/filesystem/windows/browser/waterfox.toml"),
-            include_str!("../../rules/filesystem/windows/browser/yandex.toml"),
-            include_str!("../../rules/filesystem/windows/container/docker.toml"),
-            include_str!("../../rules/filesystem/windows/container/docker_build_cache.toml"),
-            include_str!("../../rules/filesystem/windows/container/podman.toml"),
-            include_str!("../../rules/filesystem/windows/container/rancher.toml"),
-            include_str!("../../rules/filesystem/windows/development/android.toml"),
-            include_str!("../../rules/filesystem/windows/development/build_accelerator.toml"),
-            include_str!("../../rules/filesystem/windows/development/bun.toml"),
-            include_str!("../../rules/filesystem/windows/development/cargo.toml"),
-            include_str!("../../rules/filesystem/windows/development/ccache.toml"),
-            include_str!("../../rules/filesystem/windows/development/chocolatey_cache.toml"),
-            include_str!("../../rules/filesystem/windows/development/composer.toml"),
-            include_str!("../../rules/filesystem/windows/development/conda.toml"),
-            include_str!("../../rules/filesystem/windows/development/copilot_cli.toml"),
-            include_str!("../../rules/filesystem/windows/development/dart.toml"),
-            include_str!("../../rules/filesystem/windows/development/deno.toml"),
-            include_str!("../../rules/filesystem/windows/development/devcontainer.toml"),
-            include_str!("../../rules/filesystem/windows/development/flutter.toml"),
-            include_str!("../../rules/filesystem/windows/development/golang.toml"),
-            include_str!("../../rules/filesystem/windows/development/gradle.toml"),
-            include_str!("../../rules/filesystem/windows/development/jetbrains.toml"),
-            include_str!("../../rules/filesystem/windows/development/localwp.toml"),
-            include_str!("../../rules/filesystem/windows/development/maven.toml"),
-            include_str!("../../rules/filesystem/windows/development/npm.toml"),
-            include_str!("../../rules/filesystem/windows/development/nuget.toml"),
-            include_str!("../../rules/filesystem/windows/development/php_composer_vcs.toml"),
-            include_str!("../../rules/filesystem/windows/development/pip.toml"),
-            include_str!("../../rules/filesystem/windows/development/playwright.toml"),
-            include_str!("../../rules/filesystem/windows/development/pnpm.toml"),
-            include_str!("../../rules/filesystem/windows/development/rider.toml"),
-            include_str!("../../rules/filesystem/windows/development/ruby.toml"),
-            include_str!("../../rules/filesystem/windows/development/rustup_tmp.toml"),
-            include_str!("../../rules/filesystem/windows/development/sccache.toml"),
-            include_str!("../../rules/filesystem/windows/development/scoop_cache.toml"),
-            include_str!("../../rules/filesystem/windows/development/uv.toml"),
-            include_str!("../../rules/filesystem/windows/development/visual_studio.toml"),
-            include_str!("../../rules/filesystem/windows/development/yarn.toml"),
-            include_str!("../../rules/filesystem/windows/system/crash_dumps.toml"),
-            include_str!("../../rules/filesystem/windows/system/d3d_shaders.toml"),
-            include_str!("../../rules/filesystem/windows/system/delivery_optimization.toml"),
-            include_str!("../../rules/filesystem/windows/system/event_logs.toml"),
-            include_str!("../../rules/filesystem/windows/system/font_cache.toml"),
-            include_str!("../../rules/filesystem/windows/system/installer_cache.toml"),
-            include_str!("../../rules/filesystem/windows/system/search_index_temp.toml"),
-            include_str!("../../rules/filesystem/windows/system/shader_cache.toml"),
-            include_str!("../../rules/filesystem/windows/system/stale_downloads.toml"),
-            include_str!("../../rules/filesystem/windows/system/temp.toml"),
-            include_str!("../../rules/filesystem/windows/system/thumbnails.toml"),
-            include_str!("../../rules/filesystem/windows/system/updaters.toml"),
-            include_str!("../../rules/filesystem/windows/system/windows_error_reporting.toml"),
-            include_str!("../../rules/filesystem/windows/system/windows_update_cache.toml"),
-        ];
-
         for &raw in BUILTIN_TOMLS {
-            if let Ok(rule) = Self::parse_rule_toml(raw) {
-                self.rules.push(rule);
+            match Self::parse_rule_toml(raw) {
+                Ok(rule) => self.rules.push(rule),
+                // Never silent: the builtin_rules tests fail on this in CI.
+                Err(e) => log::error!("Builtin cleanup rule failed to parse: {}", e),
             }
         }
     }
@@ -620,4 +624,43 @@ fn measure(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod builtin_rules {
+    use super::{RuleEngine, BUILTIN_TOMLS};
+
+    fn toml_files(dir: &std::path::Path, out: &mut usize) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                toml_files(&p, out);
+            } else if p.extension().and_then(|x| x.to_str()) == Some("toml") {
+                *out += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn every_builtin_rule_parses() {
+        for (i, raw) in BUILTIN_TOMLS.iter().enumerate() {
+            if let Err(e) = RuleEngine::parse_rule_toml(raw) {
+                panic!("builtin rule #{} does not parse: {}", i, e);
+            }
+        }
+    }
+
+    #[test]
+    fn every_rule_file_is_shipped() {
+        let mut count = 0;
+        toml_files(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("rules/filesystem"),
+            &mut count,
+        );
+        assert_eq!(
+            BUILTIN_TOMLS.len(),
+            count,
+            "rules/filesystem and BUILTIN_TOMLS disagree: add the new file to the list"
+        );
+    }
 }
