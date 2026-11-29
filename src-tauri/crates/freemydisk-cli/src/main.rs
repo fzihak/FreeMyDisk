@@ -79,6 +79,16 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         permanent: bool,
 
+        /// Also clean rules that are not selected by default (package stores,
+        /// AI models, app data, logs). Without it only the default set is cleaned.
+        #[arg(long, default_value_t = false)]
+        include_risky: bool,
+
+        /// Extra folder of custom cleanup rules. Rules in the desktop app's
+        /// custom_rules folder are always loaded.
+        #[arg(short, long)]
+        rules_path: Option<PathBuf>,
+
         /// Automatically approve cleanup without interactive confirmation
         #[arg(short = 'y', long = "yes", default_value_t = false)]
         yes: bool,
@@ -355,16 +365,22 @@ fn main() {
             dry_run,
             always_trash,
             permanent,
+            include_risky,
+            rules_path,
             yes,
             format,
         } => {
             handle_clean(
-                category,
-                dry_run,
-                always_trash,
-                permanent,
-                yes,
-                format,
+                CleanOptions {
+                    category,
+                    dry_run,
+                    always_trash,
+                    permanent,
+                    include_risky,
+                    rules_path,
+                    yes,
+                    format,
+                },
                 &cancel,
             );
         }
@@ -578,16 +594,39 @@ fn handle_scan(
     }
 }
 
-fn handle_clean(
+struct CleanOptions {
     category: Option<String>,
     dry_run: bool,
     always_trash: bool,
     permanent: bool,
+    include_risky: bool,
+    rules_path: Option<PathBuf>,
     yes: bool,
     format: OutputFormat,
-    cancel: &CancellationToken,
-) {
-    let engine = RuleEngine::new();
+}
+
+fn handle_clean(opts: CleanOptions, cancel: &CancellationToken) {
+    let CleanOptions {
+        category,
+        dry_run,
+        always_trash,
+        permanent,
+        include_risky,
+        rules_path,
+        yes,
+        format,
+    } = opts;
+    let mut engine = RuleEngine::new();
+    // The desktop app's custom rules, so both clean the same set.
+    if let Some(dir) = freemydisk_core::shared::paths::app_data_dir() {
+        let _ = engine.load_custom_rules_from_dir(&dir.join("custom_rules"));
+    }
+    if let Some(dir) = rules_path {
+        if let Err(e) = engine.load_custom_rules_from_dir(&dir) {
+            eprintln!("{}: Could not load custom rules: {}", "Error".red().bold(), e);
+            std::process::exit(1);
+        }
+    }
     let summaries = match engine.scan_all(cancel) {
         Ok(s) => s,
         Err(e) => {
@@ -596,17 +635,10 @@ fn handle_clean(
         }
     };
 
-    let candidates: Vec<_> = summaries
-        .into_iter()
-        .filter(|s| {
-            if let Some(cat) = &category {
-                s.category.eq_ignore_ascii_case(cat)
-            } else {
-                true
-            }
-        })
-        .flat_map(|s| s.candidates)
-        .collect();
+    // Every scanned item (not the capped preview) of the default rule set, or of
+    // every rule with --include-risky.
+    let candidates =
+        RuleEngine::cleanup_candidates(summaries, category.as_deref(), include_risky);
 
     if candidates.is_empty() {
         if format == OutputFormat::Text {

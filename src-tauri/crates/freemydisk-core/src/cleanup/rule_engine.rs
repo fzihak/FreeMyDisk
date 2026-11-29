@@ -524,6 +524,25 @@ impl RuleEngine {
         self.scan_all_with_progress(cancel, |_, _, _, _| {})
     }
 
+    /// Every scanned item of the rules a cleanup should act on, uncapped.
+    ///
+    /// Only rules marked `default_selected` are taken unless `include_risky` is
+    /// set, the same set the desktop app selects by default. `category` keeps only
+    /// rules of that category. The preview list (`candidates`) is capped and is
+    /// never used here.
+    pub fn cleanup_candidates(
+        summaries: Vec<RuleScanSummary>,
+        category: Option<&str>,
+        include_risky: bool,
+    ) -> Vec<RuleScanCandidate> {
+        summaries
+            .into_iter()
+            .filter(|s| category.is_none_or(|c| s.category.eq_ignore_ascii_case(c)))
+            .filter(|s| include_risky || s.default_selected)
+            .flat_map(|s| s.all_candidates)
+            .collect()
+    }
+
     pub fn scan_all_candidates(
         &self,
         rule_ids: &[String],

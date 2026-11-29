@@ -474,3 +474,65 @@ fn test_default_selected_rules_are_safe_regenerable_junk() {
         "package and toolchain caches are opt-in"
     );
 }
+
+fn summary_with(
+    id: &str,
+    category: &str,
+    default_selected: bool,
+    items: usize,
+) -> freemydisk_core::cleanup::rule_engine::RuleScanSummary {
+    use freemydisk_core::cleanup::rule_engine::{RuleScanCandidate, RuleScanSummary};
+    let all: Vec<RuleScanCandidate> = (0..items)
+        .map(|i| RuleScanCandidate {
+            path: std::path::PathBuf::from(format!(r"C:\cache\{id}\{i}")),
+            size_bytes: 1,
+            is_dir: false,
+            rule_id: id.to_string(),
+            rule_name: id.to_string(),
+            category: category.to_string(),
+            risk: "safe".to_string(),
+            verified_rebuildable: true,
+            default_action: "trash".to_string(),
+            protect_subpaths: Vec::new(),
+        })
+        .collect();
+    RuleScanSummary {
+        rule_id: id.to_string(),
+        rule_name: id.to_string(),
+        category: category.to_string(),
+        risk: "safe".to_string(),
+        verified_rebuildable: true,
+        default_action: "trash".to_string(),
+        default_selected,
+        total_bytes: items as u64,
+        total_items: items,
+        candidates: all.iter().take(500).cloned().collect(),
+        is_locked_by_process: false,
+        locking_process_name: None,
+        locking_processes: Vec::new(),
+        all_candidates: all,
+    }
+}
+
+/// The CLI cleans every scanned item, not the 500-item preview, and only the
+/// default rule set unless risky rules are asked for.
+#[test]
+fn test_cleanup_candidates_are_uncapped_and_default_only() {
+    let summaries = || {
+        vec![
+            summary_with("temp", "system", true, 1200),
+            summary_with("models", "ai", false, 3),
+        ]
+    };
+
+    let default = RuleEngine::cleanup_candidates(summaries(), None, false);
+    assert_eq!(default.len(), 1200, "all items, not the capped preview");
+    assert!(default.iter().all(|c| c.rule_id == "temp"));
+
+    let all = RuleEngine::cleanup_candidates(summaries(), None, true);
+    assert_eq!(all.len(), 1203);
+
+    let ai = RuleEngine::cleanup_candidates(summaries(), Some("AI"), true);
+    assert_eq!(ai.len(), 3);
+    assert!(RuleEngine::cleanup_candidates(summaries(), Some("ai"), false).is_empty());
+}
