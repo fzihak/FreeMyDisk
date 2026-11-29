@@ -164,3 +164,29 @@ fn test_emergency_wal_flush_and_disk_space_guard() {
         "Exceeding disk space must trigger guard"
     );
 }
+
+#[test]
+fn test_rows_without_staged_copy_are_closed_after_remediation() {
+    let dir = tempdir().unwrap();
+    let journal = CrashRecoveryJournal::open(&dir.path().join("journal.db")).unwrap();
+
+    // Trash route: no staging path at all.
+    journal
+        .write_intent("s", &dir.path().join("a.bin"), None, "trash")
+        .unwrap();
+    // Permanent route whose staging folder is already gone.
+    let gone = dir.path().join(".fmd-staging-gone");
+    journal
+        .write_intent("s", &dir.path().join("b.bin"), Some(&gone), "permanent")
+        .unwrap();
+
+    let results = journal.remediate_staged_crashes().unwrap();
+    assert_eq!(results.len(), 2);
+    assert!(results
+        .iter()
+        .all(|r| matches!(r.outcome, RemediationOutcome::StagingMissingNoOp)));
+    assert!(
+        journal.list_in_flight().unwrap().is_empty(),
+        "the recovery banner must not return on the next boot"
+    );
+}

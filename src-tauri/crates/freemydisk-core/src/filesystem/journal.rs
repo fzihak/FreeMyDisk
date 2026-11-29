@@ -223,6 +223,18 @@ impl CrashRecoveryJournal {
                                 staging.display(),
                                 e
                             );
+                            // The staged copy is still on disk: hand it to the user
+                            // instead of retrying on every boot.
+                            self.set_status(record.id, "requires_manual_review")?;
+                            results.push(RemediationResult {
+                                id: record.id,
+                                target_path: record.target_path.clone(),
+                                outcome:
+                                    RemediationOutcome::ConflictTargetExistsRequiresManualReview(
+                                        staging.clone(),
+                                    ),
+                            });
+                            continue;
                         } else {
                             let conn = self.lock();
                             conn.execute(
@@ -254,14 +266,16 @@ impl CrashRecoveryJournal {
                         });
                         continue;
                     }
-                } else {
-                    results.push(RemediationResult {
-                        id: record.id,
-                        target_path: record.target_path.clone(),
-                        outcome: RemediationOutcome::StagingMissingNoOp,
-                    });
                 }
             }
+            // No staged copy to restore (trash route, or staging already gone):
+            // close the row so the recovery banner does not return on every boot.
+            self.set_status(record.id, "interrupted_noop")?;
+            results.push(RemediationResult {
+                id: record.id,
+                target_path: record.target_path.clone(),
+                outcome: RemediationOutcome::StagingMissingNoOp,
+            });
         }
 
         Ok(results)
@@ -314,6 +328,15 @@ impl CrashRecoveryJournal {
         Ok(remediation)
     }
 
+    fn set_status(&self, id: i64, status: &str) -> Result<(), CoreError> {
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE disposal_journal SET status = ?1 WHERE id = ?2;",
+            params![status, id],
+        )?;
+        Ok(())
+    }
+
     /// Terminal resolution for manual review conflicts.
     pub fn mark_resolved_manual(&self, id: i64) -> Result<(), CoreError> {
         let conn = self.lock();
@@ -342,7 +365,7 @@ impl CrashRecoveryJournal {
 
         let purged = conn.execute(
             "DELETE FROM disposal_journal
-             WHERE (status IN ('completed', 'acknowledged', 'restored_from_staging', 'resolved_manual')
+             WHERE (status IN ('completed', 'acknowledged', 'restored_from_staging', 'resolved_manual', 'interrupted_noop')
                 OR status LIKE 'failed%')
                AND timestamp <= ?1;",
             params![cutoff],
