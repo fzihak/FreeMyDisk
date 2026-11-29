@@ -334,6 +334,15 @@ export interface TranslationSchema {
     expandDetails: string;
     projectsTabTitle: string;
     stateDirectory: string;
+    appsClosedTitle: string;
+    appsClosedDesc: string;
+    closeFailedTitle: string;
+    retryFailedTitle: string;
+    permanentDeleteFailedTitle: string;
+    processClosedTitle: string;
+    processClosedDesc: string;
+    processNotRunningTitle: string;
+    processNotRunningDesc: string;
   };
   projectArtifacts: {
     title: string;
@@ -363,6 +372,8 @@ export interface TranslationSchema {
     selectDormant: string;
     clearSelection: string;
     cleanSuccessNotice: string;
+    scanFailedTitle: string;
+    cleanupFailedTitle: string;
   };
   duplicateFolders: {
     title: string;
@@ -950,6 +961,12 @@ export interface TranslationSchema {
     modelCleanedSuccess: string;
     toolchainCleanedSuccess: string;
     condaCleanedSuccess: string;
+    aiScanFailed: string;
+    rustScanFailed: string;
+    condaScanFailed: string;
+    deleteFailed: string;
+    uninstallFailed: string;
+    condaCleanFailed: string;
   };
   settings: {
     title: string;

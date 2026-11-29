@@ -268,7 +268,16 @@ export const ja: TranslationSchema = {
     "session": "Session {id}",
     "expandDetails": "Show details",
     "projectsTabTitle": "Project build artifacts",
-    "stateDirectory": "Directory"
+    "stateDirectory": "Directory",
+    "appsClosedTitle": "アプリを終了しました",
+    "appsClosedDesc": "キャッシュフォルダーのロックを解除するため、{count} 個のアプリを終了しました。",
+    "closeFailedTitle": "アプリを終了できませんでした",
+    "retryFailedTitle": "再試行に失敗しました",
+    "permanentDeleteFailedTitle": "完全削除に失敗しました",
+    "processClosedTitle": "アプリを終了しました",
+    "processClosedDesc": "キャッシュフォルダーのロックを解除するため、{app} を終了しました。",
+    "processNotRunningTitle": "アプリは実行されていません",
+    "processNotRunningDesc": "{app} は実行されていません。"
   },
   "storage": {
     "title": "ストレージビジュアライザー",
@@ -869,7 +878,9 @@ export const ja: TranslationSchema = {
     "selectAll": "すべて選択",
     "selectDormant": "休眠プロジェクトのみ選択",
     "clearSelection": "選択解除",
-    "cleanSuccessNotice": "選択したビルド生成物をWindowsごみ箱へ安全に移動しました。"
+    "cleanSuccessNotice": "選択したビルド生成物をWindowsごみ箱へ安全に移動しました。",
+    "scanFailedTitle": "スキャンに失敗しました",
+    "cleanupFailedTitle": "クリーンアップに失敗しました"
   },
   "duplicateFolders": {
     "title": "重複フォルダー",
@@ -980,5 +991,11 @@ export const ja: TranslationSchema = {
     "modelCleanedSuccess": "AIモデルをごみ箱に移動しました",
     "toolchainCleanedSuccess": "Rustツールチェーンを正常にアンインストールしました",
     "condaCleanedSuccess": "Condaパッケージキャッシュを正常にクリーンアップしました",
+    "aiScanFailed": "AI スキャンに失敗しました",
+    "rustScanFailed": "Rust ツールチェーンのスキャンに失敗しました",
+    "condaScanFailed": "Conda のスキャンに失敗しました",
+    "deleteFailed": "削除に失敗しました",
+    "uninstallFailed": "アンインストールに失敗しました",
+    "condaCleanFailed": "Conda のクリーンアップに失敗しました"
   },
 };

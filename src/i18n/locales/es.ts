@@ -268,7 +268,16 @@ export const es: TranslationSchema = {
     "session": "Session {id}",
     "expandDetails": "Show details",
     "projectsTabTitle": "Project build artifacts",
-    "stateDirectory": "Directory"
+    "stateDirectory": "Directory",
+    "appsClosedTitle": "Aplicaciones cerradas",
+    "appsClosedDesc": "Se cerraron {count} aplicación(es) para desbloquear carpetas de caché.",
+    "closeFailedTitle": "No se pudo cerrar la aplicación",
+    "retryFailedTitle": "El reintento falló",
+    "permanentDeleteFailedTitle": "La eliminación permanente falló",
+    "processClosedTitle": "Aplicación cerrada",
+    "processClosedDesc": "Se cerró {app} para desbloquear carpetas de caché.",
+    "processNotRunningTitle": "La aplicación no se está ejecutando",
+    "processNotRunningDesc": "{app} no se está ejecutando."
   },
   "storage": {
     "title": "Visualizador de almacenamiento y carpetas pesadas",
@@ -869,7 +878,9 @@ export const es: TranslationSchema = {
     "selectAll": "Seleccionar todo",
     "selectDormant": "Solo inactivos",
     "clearSelection": "Borrar selección",
-    "cleanSuccessNotice": "Los artefactos seleccionados se han reciclado correctamente en la Papelera de reciclaje."
+    "cleanSuccessNotice": "Los artefactos seleccionados se han reciclado correctamente en la Papelera de reciclaje.",
+    "scanFailedTitle": "El análisis falló",
+    "cleanupFailedTitle": "La limpieza falló"
   },
   "duplicateFolders": {
     "title": "Carpetas duplicadas",
@@ -980,5 +991,11 @@ export const es: TranslationSchema = {
     "modelCleanedSuccess": "Modelo de IA eliminado con éxito",
     "toolchainCleanedSuccess": "Cadena de Rust desinstalada con éxito",
     "condaCleanedSuccess": "Caché de paquetes Conda limpiada con éxito",
+    "aiScanFailed": "El análisis de IA falló",
+    "rustScanFailed": "El análisis de toolchains de Rust falló",
+    "condaScanFailed": "El análisis de Conda falló",
+    "deleteFailed": "La eliminación falló",
+    "uninstallFailed": "La desinstalación falló",
+    "condaCleanFailed": "La limpieza de Conda falló"
   },
 };

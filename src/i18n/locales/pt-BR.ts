@@ -268,7 +268,16 @@ export const ptBR: TranslationSchema = {
     "session": "Session {id}",
     "expandDetails": "Show details",
     "projectsTabTitle": "Project build artifacts",
-    "stateDirectory": "Directory"
+    "stateDirectory": "Directory",
+    "appsClosedTitle": "Aplicativos fechados",
+    "appsClosedDesc": "{count} aplicativo(s) fechado(s) para desbloquear pastas de cache.",
+    "closeFailedTitle": "Não foi possível fechar o aplicativo",
+    "retryFailedTitle": "A nova tentativa falhou",
+    "permanentDeleteFailedTitle": "A exclusão permanente falhou",
+    "processClosedTitle": "Aplicativo fechado",
+    "processClosedDesc": "{app} fechado para desbloquear pastas de cache.",
+    "processNotRunningTitle": "O aplicativo não está em execução",
+    "processNotRunningDesc": "{app} não está em execução."
   },
   "storage": {
     "title": "Visualizador de Espaço e Pastas Pesadas",
@@ -869,7 +878,9 @@ export const ptBR: TranslationSchema = {
     "selectAll": "Selecionar tudo",
     "selectDormant": "Apenas inativos",
     "clearSelection": "Limpar seleção",
-    "cleanSuccessNotice": "Artefatos selecionados movidos com sucesso para a Lixeira do Windows."
+    "cleanSuccessNotice": "Artefatos selecionados movidos com sucesso para a Lixeira do Windows.",
+    "scanFailedTitle": "A verificação falhou",
+    "cleanupFailedTitle": "A limpeza falhou"
   },
   "duplicateFolders": {
     "title": "Pastas duplicadas",
@@ -980,5 +991,11 @@ export const ptBR: TranslationSchema = {
     "modelCleanedSuccess": "Modelo de IA removido com sucesso",
     "toolchainCleanedSuccess": "Toolchain do Rust desinstalada com sucesso",
     "condaCleanedSuccess": "Cache de pacotes Conda limpo com sucesso",
+    "aiScanFailed": "A verificação de IA falhou",
+    "rustScanFailed": "A verificação de toolchains do Rust falhou",
+    "condaScanFailed": "A verificação do Conda falhou",
+    "deleteFailed": "A exclusão falhou",
+    "uninstallFailed": "A desinstalação falhou",
+    "condaCleanFailed": "A limpeza do Conda falhou"
   },
 };

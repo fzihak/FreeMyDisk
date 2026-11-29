@@ -268,7 +268,16 @@ export const en: TranslationSchema = {
     "session": "Session {id}",
     "expandDetails": "Show details",
     "projectsTabTitle": "Project build artifacts",
-    "stateDirectory": "Directory"
+    "stateDirectory": "Directory",
+    "appsClosedTitle": "Apps closed",
+    "appsClosedDesc": "Closed {count} app(s) to unlock cache folders.",
+    "closeFailedTitle": "Could not close the app",
+    "retryFailedTitle": "Retry failed",
+    "permanentDeleteFailedTitle": "Permanent delete failed",
+    "processClosedTitle": "App closed",
+    "processClosedDesc": "Closed {app} to unlock cache folders.",
+    "processNotRunningTitle": "App not running",
+    "processNotRunningDesc": "{app} is not running."
   },
   "storage": {
     "title": "Storage Space Visualizer & Heavy Folders",
@@ -869,7 +878,9 @@ export const en: TranslationSchema = {
     "selectAll": "Select All",
     "selectDormant": "Select Dormant Only",
     "clearSelection": "Clear Selection",
-    "cleanSuccessNotice": "Successfully recycled selected build artifacts into the Windows Recycle Bin."
+    "cleanSuccessNotice": "Successfully recycled selected build artifacts into the Windows Recycle Bin.",
+    "scanFailedTitle": "Scan failed",
+    "cleanupFailedTitle": "Cleanup failed"
   },
   "duplicateFolders": {
     "title": "Duplicate Folders",
@@ -980,5 +991,11 @@ export const en: TranslationSchema = {
     "modelCleanedSuccess": "AI model removed successfully",
     "toolchainCleanedSuccess": "Rust toolchain removed successfully",
     "condaCleanedSuccess": "Conda package cache cleaned successfully",
+    "aiScanFailed": "AI scan failed",
+    "rustScanFailed": "Rust toolchain scan failed",
+    "condaScanFailed": "Conda scan failed",
+    "deleteFailed": "Delete failed",
+    "uninstallFailed": "Uninstall failed",
+    "condaCleanFailed": "Conda clean failed"
   },
 };

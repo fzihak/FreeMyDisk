@@ -268,7 +268,16 @@ export const de: TranslationSchema = {
     "session": "Session {id}",
     "expandDetails": "Show details",
     "projectsTabTitle": "Project build artifacts",
-    "stateDirectory": "Directory"
+    "stateDirectory": "Directory",
+    "appsClosedTitle": "Apps geschlossen",
+    "appsClosedDesc": "{count} App(s) geschlossen, um Cache-Ordner freizugeben.",
+    "closeFailedTitle": "App konnte nicht geschlossen werden",
+    "retryFailedTitle": "Erneuter Versuch fehlgeschlagen",
+    "permanentDeleteFailedTitle": "Endgültiges Löschen fehlgeschlagen",
+    "processClosedTitle": "App geschlossen",
+    "processClosedDesc": "{app} geschlossen, um Cache-Ordner freizugeben.",
+    "processNotRunningTitle": "App läuft nicht",
+    "processNotRunningDesc": "{app} läuft nicht."
   },
   "storage": {
     "title": "Speicher-Visualisierer",
@@ -869,7 +878,9 @@ export const de: TranslationSchema = {
     "selectAll": "Alle auswählen",
     "selectDormant": "Nur inaktive auswählen",
     "clearSelection": "Auswahl aufheben",
-    "cleanSuccessNotice": "Ausgewählte Artefakte wurden erfolgreich in den Windows-Papierkorb verschoben."
+    "cleanSuccessNotice": "Ausgewählte Artefakte wurden erfolgreich in den Windows-Papierkorb verschoben.",
+    "scanFailedTitle": "Scan fehlgeschlagen",
+    "cleanupFailedTitle": "Bereinigung fehlgeschlagen"
   },
   "duplicateFolders": {
     "title": "Doppelte Ordner",
@@ -980,5 +991,11 @@ export const de: TranslationSchema = {
     "modelCleanedSuccess": "KI-Modell erfolgreich in den Papierkorb verschoben",
     "toolchainCleanedSuccess": "Rust-Toolchain erfolgreich deinstalliert",
     "condaCleanedSuccess": "Conda-Paketcache erfolgreich bereinigt",
+    "aiScanFailed": "KI-Scan fehlgeschlagen",
+    "rustScanFailed": "Scan der Rust-Toolchains fehlgeschlagen",
+    "condaScanFailed": "Conda-Scan fehlgeschlagen",
+    "deleteFailed": "Löschen fehlgeschlagen",
+    "uninstallFailed": "Deinstallation fehlgeschlagen",
+    "condaCleanFailed": "Conda-Bereinigung fehlgeschlagen"
   },
 };

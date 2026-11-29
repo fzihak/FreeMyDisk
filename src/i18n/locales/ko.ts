@@ -268,7 +268,16 @@ export const ko: TranslationSchema = {
     "session": "Session {id}",
     "expandDetails": "Show details",
     "projectsTabTitle": "Project build artifacts",
-    "stateDirectory": "Directory"
+    "stateDirectory": "Directory",
+    "appsClosedTitle": "앱을 종료했습니다",
+    "appsClosedDesc": "캐시 폴더 잠금을 해제하기 위해 앱 {count}개를 종료했습니다.",
+    "closeFailedTitle": "앱을 종료할 수 없습니다",
+    "retryFailedTitle": "다시 시도하지 못했습니다",
+    "permanentDeleteFailedTitle": "영구 삭제하지 못했습니다",
+    "processClosedTitle": "앱을 종료했습니다",
+    "processClosedDesc": "캐시 폴더 잠금을 해제하기 위해 {app}을(를) 종료했습니다.",
+    "processNotRunningTitle": "앱이 실행 중이 아닙니다",
+    "processNotRunningDesc": "{app}이(가) 실행 중이 아닙니다."
   },
   "storage": {
     "title": "저장소 시각화",
@@ -869,7 +878,9 @@ export const ko: TranslationSchema = {
     "selectAll": "모두 선택",
     "selectDormant": "미사용 프로젝트만 선택",
     "clearSelection": "선택 해제",
-    "cleanSuccessNotice": "선택된 빌드 산출물이 Windows 휴지통으로 안전하게 이동되었습니다."
+    "cleanSuccessNotice": "선택된 빌드 산출물이 Windows 휴지통으로 안전하게 이동되었습니다.",
+    "scanFailedTitle": "검사에 실패했습니다",
+    "cleanupFailedTitle": "정리에 실패했습니다"
   },
   "duplicateFolders": {
     "title": "중복 폴더",
@@ -980,5 +991,11 @@ export const ko: TranslationSchema = {
     "modelCleanedSuccess": "AI 모델이 휴지통으로 안전하게 이동되었습니다",
     "toolchainCleanedSuccess": "Rust 툴체인이 성공적으로 제거되었습니다",
     "condaCleanedSuccess": "Conda 패키지 캐시가 성공적으로 정리되었습니다",
+    "aiScanFailed": "AI 검사에 실패했습니다",
+    "rustScanFailed": "Rust 툴체인 검사에 실패했습니다",
+    "condaScanFailed": "Conda 검사에 실패했습니다",
+    "deleteFailed": "삭제하지 못했습니다",
+    "uninstallFailed": "제거하지 못했습니다",
+    "condaCleanFailed": "Conda 정리에 실패했습니다"
   },
 };

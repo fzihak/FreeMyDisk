@@ -268,7 +268,16 @@ export const bn: TranslationSchema = {
     "session": "Session {id}",
     "expandDetails": "Show details",
     "projectsTabTitle": "Project build artifacts",
-    "stateDirectory": "Directory"
+    "stateDirectory": "Directory",
+    "appsClosedTitle": "অ্যাপ বন্ধ হয়েছে",
+    "appsClosedDesc": "ক্যাশ ফোল্ডার খুলতে {count}টি অ্যাপ বন্ধ করা হয়েছে।",
+    "closeFailedTitle": "অ্যাপ বন্ধ করা যায়নি",
+    "retryFailedTitle": "আবার চেষ্টা ব্যর্থ হয়েছে",
+    "permanentDeleteFailedTitle": "স্থায়ীভাবে মোছা ব্যর্থ হয়েছে",
+    "processClosedTitle": "অ্যাপ বন্ধ হয়েছে",
+    "processClosedDesc": "ক্যাশ ফোল্ডার খুলতে {app} বন্ধ করা হয়েছে।",
+    "processNotRunningTitle": "অ্যাপ চলছে না",
+    "processNotRunningDesc": "{app} চলছে না।"
   },
   "storage": {
     "title": "স্টোরেজ ভিজ্যুয়ালাইজার",
@@ -869,7 +878,9 @@ export const bn: TranslationSchema = {
     "selectAll": "সব নির্বাচন করুন",
     "selectDormant": "শুধু নিষ্ক্রিয়গুলো নির্বাচন করুন",
     "clearSelection": "নির্বাচন বাতিল",
-    "cleanSuccessNotice": "নির্বাচিত বিল্ড আর্টিক্টগুলো সফলভাবে উইন্ডোজ রিসাইকেল বিনে পাঠানো হয়েছে।"
+    "cleanSuccessNotice": "নির্বাচিত বিল্ড আর্টিক্টগুলো সফলভাবে উইন্ডোজ রিসাইকেল বিনে পাঠানো হয়েছে।",
+    "scanFailedTitle": "স্ক্যান ব্যর্থ হয়েছে",
+    "cleanupFailedTitle": "পরিষ্কার ব্যর্থ হয়েছে"
   },
   "duplicateFolders": {
     "title": "ডুপ্লিকেট ফোল্ডার",
@@ -980,5 +991,11 @@ export const bn: TranslationSchema = {
     "modelCleanedSuccess": "এআই মডেল সফলভাবে রিসাইকেল বিনে সরানো হয়েছে",
     "toolchainCleanedSuccess": "রাস্ট টুলচেইন সফলভাবে আনইনস্টল করা হয়েছে",
     "condaCleanedSuccess": "কন্ডা প্যাকেজ ক্যাশ সফলভাবে পরিষ্কার করা হয়েছে",
+    "aiScanFailed": "AI স্ক্যান ব্যর্থ হয়েছে",
+    "rustScanFailed": "Rust টুলচেইন স্ক্যান ব্যর্থ হয়েছে",
+    "condaScanFailed": "Conda স্ক্যান ব্যর্থ হয়েছে",
+    "deleteFailed": "মোছা ব্যর্থ হয়েছে",
+    "uninstallFailed": "আনইনস্টল ব্যর্থ হয়েছে",
+    "condaCleanFailed": "Conda পরিষ্কার ব্যর্থ হয়েছে"
   },
 };

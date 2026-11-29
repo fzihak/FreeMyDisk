@@ -268,7 +268,16 @@ export const zhCN: TranslationSchema = {
     "session": "Session {id}",
     "expandDetails": "Show details",
     "projectsTabTitle": "Project build artifacts",
-    "stateDirectory": "Directory"
+    "stateDirectory": "Directory",
+    "appsClosedTitle": "应用已关闭",
+    "appsClosedDesc": "已关闭 {count} 个应用以解锁缓存文件夹。",
+    "closeFailedTitle": "无法关闭应用",
+    "retryFailedTitle": "重试失败",
+    "permanentDeleteFailedTitle": "永久删除失败",
+    "processClosedTitle": "应用已关闭",
+    "processClosedDesc": "已关闭 {app} 以解锁缓存文件夹。",
+    "processNotRunningTitle": "应用未运行",
+    "processNotRunningDesc": "{app} 未运行。"
   },
   "storage": {
     "title": "存储空间可视化与重型文件夹",
@@ -869,7 +878,9 @@ export const zhCN: TranslationSchema = {
     "selectAll": "全选",
     "selectDormant": "仅选休眠项目",
     "clearSelection": "清除选择",
-    "cleanSuccessNotice": "已成功将选中的构建产物安全移入Windows回收站。"
+    "cleanSuccessNotice": "已成功将选中的构建产物安全移入Windows回收站。",
+    "scanFailedTitle": "扫描失败",
+    "cleanupFailedTitle": "清理失败"
   },
   "duplicateFolders": {
     "title": "重复文件夹",
@@ -980,5 +991,11 @@ export const zhCN: TranslationSchema = {
     "modelCleanedSuccess": "AI模型已成功移至回收站",
     "toolchainCleanedSuccess": "Rust工具链已成功卸载",
     "condaCleanedSuccess": "Conda包缓存已成功清理",
+    "aiScanFailed": "AI 扫描失败",
+    "rustScanFailed": "Rust 工具链扫描失败",
+    "condaScanFailed": "Conda 扫描失败",
+    "deleteFailed": "删除失败",
+    "uninstallFailed": "卸载失败",
+    "condaCleanFailed": "Conda 清理失败"
   },
 };

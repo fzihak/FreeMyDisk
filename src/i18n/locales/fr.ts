@@ -268,7 +268,16 @@ export const fr: TranslationSchema = {
     "session": "Session {id}",
     "expandDetails": "Show details",
     "projectsTabTitle": "Project build artifacts",
-    "stateDirectory": "Directory"
+    "stateDirectory": "Directory",
+    "appsClosedTitle": "Applications fermées",
+    "appsClosedDesc": "{count} application(s) fermée(s) pour libérer les dossiers de cache.",
+    "closeFailedTitle": "Impossible de fermer l’application",
+    "retryFailedTitle": "La nouvelle tentative a échoué",
+    "permanentDeleteFailedTitle": "La suppression définitive a échoué",
+    "processClosedTitle": "Application fermée",
+    "processClosedDesc": "{app} fermée pour libérer les dossiers de cache.",
+    "processNotRunningTitle": "L’application n’est pas lancée",
+    "processNotRunningDesc": "{app} n’est pas lancée."
   },
   "storage": {
     "title": "Visualiseur d'espace et dossiers volumineux",
@@ -869,7 +878,9 @@ export const fr: TranslationSchema = {
     "selectAll": "Tout sélectionner",
     "selectDormant": "Sélectionner inactifs uniquement",
     "clearSelection": "Effacer la sélection",
-    "cleanSuccessNotice": "Les artefacts sélectionnés ont été envoyés vers la Corbeille Windows."
+    "cleanSuccessNotice": "Les artefacts sélectionnés ont été envoyés vers la Corbeille Windows.",
+    "scanFailedTitle": "L’analyse a échoué",
+    "cleanupFailedTitle": "Le nettoyage a échoué"
   },
   "duplicateFolders": {
     "title": "Dossiers en double",
@@ -980,5 +991,11 @@ export const fr: TranslationSchema = {
     "modelCleanedSuccess": "Modèle IA supprimé avec succès",
     "toolchainCleanedSuccess": "Chaîne Rust désinstallée avec succès",
     "condaCleanedSuccess": "Cache Conda nettoyé avec succès",
+    "aiScanFailed": "L’analyse IA a échoué",
+    "rustScanFailed": "L’analyse des toolchains Rust a échoué",
+    "condaScanFailed": "L’analyse Conda a échoué",
+    "deleteFailed": "La suppression a échoué",
+    "uninstallFailed": "La désinstallation a échoué",
+    "condaCleanFailed": "Le nettoyage Conda a échoué"
   },
 };
