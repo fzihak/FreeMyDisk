@@ -8,6 +8,7 @@ import { useScanProgress, useScanProgressStore } from "@/stores/scan-progress-st
 import { useCleanupScanStore } from "@/stores/cleanup-scan-store";
 import type { RuleScanSummary } from "@/types/cleanup";
 import { describeDisposal } from "@/utils/disposal";
+import { useDedupedBytes } from "@/utils/selection-total";
 import {
   Sparkle20Filled,
   ArrowClockwise20Regular,
@@ -274,7 +275,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     return { rules, bytes, adminBytes, lockedBytes, lockedApps: Array.from(lockedApps) };
   }, [ruleSummaries, requirements]);
   const quickCleanRules = quickClean.rules;
-  const totalCleanableBytes = quickClean.bytes;
+  // Paths that several rules match are counted once; items that need
+  // administrator rights are left out, as the one-click clean leaves them.
+  const totalCleanableBytes = useDedupedBytes(
+    ruleSummaries,
+    quickCleanRules.map((r) => r.rule_id),
+    quickClean.bytes,
+    { skipAdminPaths: true }
+  );
   // The Recycle Bin is reported by the scan as an extra entry, not a rule.
   const inspectedCount = ruleSummaries.filter((r) => r.rule_id !== "windows_recycle_bin").length;
 

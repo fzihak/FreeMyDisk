@@ -1783,6 +1783,45 @@ async fn get_quick_clean_requirements(
     .map_err(ipc_error)
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct CleanupSelectionTotal {
+    /// Bytes the selected rules would remove, with every path counted once.
+    pub bytes: u64,
+    pub items: usize,
+}
+
+/// Size of a cleanup selection from the last scan, with paths that several rules
+/// match (or that lie inside a folder another rule matches) counted once. Summing
+/// the per-rule totals double-counts those. With `skip_admin_paths` and the app
+/// not elevated, items that need administrator rights are left out, as the
+/// cleanup itself does.
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn get_cleanup_selection_total(
+    app: AppHandle,
+    rule_ids: Option<Vec<String>>,
+    ruleIds: Option<Vec<String>>,
+    skip_admin_paths: Option<bool>,
+    skipAdminPaths: Option<bool>,
+) -> Result<CleanupSelectionTotal, String> {
+    let ids = rule_ids.or(ruleIds).unwrap_or_default();
+    let skip_admin = skip_admin_paths.or(skipAdminPaths).unwrap_or(false);
+    let scan_cache = app.state::<RuleScanCache>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut candidates = scan_cache.peek(&ids);
+        if skip_admin && !is_app_elevated() {
+            candidates.retain(|c| {
+                !freemydisk_core::system_maintenance::rescue::path_requires_admin(&c.path)
+            });
+        }
+        let (bytes, items) =
+            freemydisk_core::cleanup::plan::deduped_candidate_total(&candidates);
+        CleanupSelectionTotal { bytes, items }
+    })
+    .await
+    .map_err(ipc_error)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecycleBinStatus {
     pub total_bytes: u64,
@@ -2315,6 +2354,7 @@ pub fn run() {
             get_recycle_bin_contents,
             empty_recycle_bin_elevated,
             get_quick_clean_requirements,
+            get_cleanup_selection_total,
             scan_privacy_data,
             clean_privacy_data,
             close_running_browsers,
