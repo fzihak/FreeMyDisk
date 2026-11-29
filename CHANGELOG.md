@@ -74,5 +74,36 @@ update automatically.
 
 The first public release.
 
+### Added
+- **122 cleanup rules** for Windows, browsers, apps, developer tools and AI
+  caches. Each rule shows its risk level, the app that owns it and its exact
+  size.
+- **Dashboard** with drive health, one-click **Clean Now**, and Recycle Bin,
+  memory and low-space cards.
+- **Deep Cleanup**, with separate views for project build artifacts
+  (`node_modules`, Rust `target`, `.venv` and more) and AI models and
+  toolchains (Ollama, LM Studio, Hugging Face, Rust toolchains, Conda).
+- **Space Visualizer**: an interactive treemap and a list of heavy folders.
+- **Large Files** and **Duplicate Files**. Duplicates are confirmed with a
+  full BLAKE3 hash, and every group keeps one copy.
+- **Privacy Cleaner** for browser history, cookies, caches and sessions, with
+  a cookie whitelist.
+- **Apps & Leftovers**, **Startup Apps**, **System Maintenance** and
+  **Windows Optimizer**, including compaction of WSL and Docker virtual disks.
+- **Emergency Rescue** for a nearly full drive.
+- **Audit Log & History**, with recovery of interrupted cleanups.
+- **Command-line tool** `freemydisk-cli.exe` with 14 commands and `text`,
+  `json` and `csv` output.
+- **In-app updates** that ask before downloading and verify the signature.
+- Dark, Light and OLED Night themes, and 9 languages.
+
+### Safety
+- Removals go to the Recycle Bin first. A file that can't be moved there is
+  kept and flagged, never silently deleted.
+- Every step is written to a crash-safe journal before it happens.
+- System folders and files in use are never touched.
+- No ads, no accounts and no telemetry. The only network request is the
+  update check, which you can turn off.
+
 [1.0.1]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.1
 [1.0.0]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.0
