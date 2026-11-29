@@ -24,6 +24,7 @@ import {
   Dismiss16Regular,
 } from "@fluentui/react-icons";
 import { describeDisposal } from "@/utils/disposal";
+import { selectedSavingsBytes } from "@/utils/duplicate-savings";
 
 interface StorageVolumeInfo {
   mount_point: string;
@@ -471,13 +472,7 @@ export const DuplicatesPage: React.FC = () => {
     ? scanResult.groups.flatMap((g) => g.files).filter((f) => f.selected).length
     : 0;
 
-  const totalSelectedBytes = scanResult
-    ? scanResult.groups.reduce((acc, g) => {
-        const selectedInGroup = g.files.filter((f) => f.selected).length;
-        if (selectedInGroup === 0 || g.potential_savings_bytes === 0) return acc;
-        return acc + g.file_size * selectedInGroup;
-      }, 0)
-    : 0;
+  const totalSelectedBytes = scanResult ? selectedSavingsBytes(scanResult.groups) : 0;
 
   const totalHardlinkGroups = scanResult
     ? scanResult.groups.filter((g) => g.potential_savings_bytes === 0).length
