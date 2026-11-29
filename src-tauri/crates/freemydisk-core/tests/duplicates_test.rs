@@ -38,10 +38,14 @@ impl PlatformFilesystem for MockHardlinkPlatform {
         if let Some(id) = self.identities.lock().unwrap().get(path) {
             Ok(id.clone())
         } else {
-            let meta = fs::symlink_metadata(path)?;
+            // Unregistered files are distinct physical files, as on a real disk.
+            fs::symlink_metadata(path)?;
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            path.to_string_lossy().to_lowercase().hash(&mut hasher);
             Ok(FileIdentity {
                 device_id: 1,
-                file_index: meta.len(),
+                file_index: hasher.finish(),
                 link_count: 1,
                 is_reparse_or_symlink: false,
             })
@@ -528,4 +532,148 @@ fn test_old_format_cache_entries_are_resampled() {
     .unwrap();
     assert_eq!(again.total_groups, 1);
     assert_eq!(again.cache_hits, 2);
+}
+
+/// A folder scanned together with one of its subfolders reaches every file below
+/// the subfolder twice. That must not turn a single file into a duplicate group,
+/// and no selection may remove it.
+#[test]
+fn test_overlapping_roots_never_offer_the_only_copy() {
+    let dir = tempdir().unwrap();
+    let sub = dir.path().join("photos");
+    fs::create_dir_all(&sub).unwrap();
+    let only = sub.join("only_copy.jpg");
+    fs::write(&only, vec![9u8; 8192]).unwrap();
+    let a = dir.path().join("a.bin");
+    let b = sub.join("b.bin");
+    fs::write(&a, vec![3u8; 4096]).unwrap();
+    fs::write(&b, vec![3u8; 4096]).unwrap();
+
+    let platform = MockHardlinkPlatform::new();
+    let roots = [
+        dir.path().to_path_buf(),
+        sub.clone(),
+        dir.path().to_path_buf(),
+    ];
+    let mut result =
+        DuplicateDetector::scan_duplicates(&roots, 1, &platform, &CancellationToken::new())
+            .unwrap();
+
+    assert_eq!(result.total_groups, 1, "only a.bin and b.bin are duplicates");
+    let group = &result.groups[0];
+    assert_eq!(group.files.len(), 2, "each path is listed once");
+    assert!(group.files.iter().all(|f| f.path != only));
+
+    for heuristic in [
+        SelectionHeuristic::KeepOldest,
+        SelectionHeuristic::KeepNewest,
+        SelectionHeuristic::KeepShortestPath,
+        SelectionHeuristic::KeepLongestPath,
+    ] {
+        DuplicateDetector::apply_selection_heuristic(&mut result.groups, heuristic);
+        let g = &result.groups[0];
+        assert_eq!(g.files.iter().filter(|f| f.selected).count(), 1);
+        assert_eq!(g.files.iter().filter(|f| !f.selected).count(), 1);
+    }
+}
+
+/// The same physical file under two paths (a subst or mapped drive pointing at a
+/// scanned disk) is one file: it is never grouped with itself, and a selection
+/// sent from outside that marks one path is refused.
+#[test]
+fn test_same_file_under_two_paths_is_never_trashed() {
+    let dir = tempdir().unwrap();
+    let real = dir.path().join("drive_c").join("report.pdf");
+    let alias = dir.path().join("drive_x").join("report.pdf");
+    fs::create_dir_all(real.parent().unwrap()).unwrap();
+    fs::create_dir_all(alias.parent().unwrap()).unwrap();
+    fs::write(&real, vec![5u8; 2048]).unwrap();
+    fs::write(&alias, vec![5u8; 2048]).unwrap();
+
+    let platform = MockHardlinkPlatform::new();
+    let same = FileIdentity {
+        device_id: 7,
+        file_index: 4242,
+        link_count: 1,
+        is_reparse_or_symlink: false,
+    };
+    platform.register_identity(real.clone(), same.clone());
+    platform.register_identity(alias.clone(), same);
+
+    let result = DuplicateDetector::scan_duplicates(
+        &[dir.path().to_path_buf()],
+        1,
+        &platform,
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    assert_eq!(result.total_groups, 0, "one file is not a duplicate of itself");
+
+    let journal = freemydisk_core::filesystem::journal::CrashRecoveryJournal::open(
+        &dir.path().join("journal.db"),
+    )
+    .unwrap();
+    let forged = group(vec![entry(&real, false), entry(&alias, true)]);
+    let summary = DuplicateDetector::batch_trash_duplicates(
+        &[forged],
+        &platform,
+        &journal,
+        &dir.path().join("locks"),
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    assert_eq!(summary.successful_items, 0);
+    assert_eq!(summary.failed_items, 1);
+
+    // The same path sent twice, once kept and once selected, is refused too.
+    let twice = group(vec![entry(&real, false), entry(&real, true)]);
+    let summary = DuplicateDetector::batch_trash_duplicates(
+        &[twice],
+        &platform,
+        &journal,
+        &dir.path().join("locks"),
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    assert_eq!(summary.successful_items, 0);
+}
+
+/// Hard links are listed and flagged but never selected, by default or by a heuristic.
+#[test]
+fn test_hardlinks_are_never_selected() {
+    let dir = tempdir().unwrap();
+    let a = dir.path().join("a.dat");
+    let a2 = dir.path().join("a_link.dat");
+    let b = dir.path().join("b.dat");
+    for p in [&a, &a2, &b] {
+        fs::write(p, vec![1u8; 1500]).unwrap();
+    }
+    let platform = MockHardlinkPlatform::new();
+    let linked = FileIdentity {
+        device_id: 1,
+        file_index: 77,
+        link_count: 2,
+        is_reparse_or_symlink: false,
+    };
+    platform.register_identity(a.clone(), linked.clone());
+    platform.register_identity(a2.clone(), linked);
+
+    let mut result = DuplicateDetector::scan_duplicates(
+        &[dir.path().to_path_buf()],
+        1,
+        &platform,
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    let check = |groups: &[freemydisk_core::storage::duplicates::DuplicateGroup]| {
+        for f in &groups[0].files {
+            assert!(!(f.selected && f.is_hardlink_or_clone), "{:?}", f.path);
+        }
+    };
+    check(&result.groups);
+    DuplicateDetector::apply_selection_heuristic(
+        &mut result.groups,
+        SelectionHeuristic::KeepLongestPath,
+    );
+    check(&result.groups);
 }

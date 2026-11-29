@@ -13,7 +13,7 @@ use freemydisk_platform::traits::{FileIdentity, PlatformFilesystem};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -129,6 +129,10 @@ impl DuplicateDetector {
         let exclusions = ScanExclusions::new();
         let discovery = DiscoveryProgress::default();
         let size_groups: Mutex<HashMap<u64, Vec<DiscoveredFile>>> = Mutex::new(HashMap::new());
+        // Overlapping roots (for example a folder and one of its subfolders) reach
+        // the same file twice. Each path is kept once, or one file would look like
+        // its own duplicate and its only copy could be removed.
+        let seen_paths: Mutex<HashSet<String>> = Mutex::new(HashSet::new());
         let roots: Vec<PathBuf> = roots.iter().filter(|r| r.exists()).cloned().collect();
         let found = run_with_ticks(
             || {
@@ -139,7 +143,7 @@ impl DuplicateDetector {
                     cancel,
                     &discovery,
                     |f| {
-                        if !f.is_cloud_placeholder {
+                        if !f.is_cloud_placeholder && seen_paths.lock().insert(path_key(&f.path)) {
                             size_groups.lock().entry(f.size).or_default().push(f);
                         }
                     },
@@ -335,6 +339,14 @@ impl DuplicateDetector {
                         .collect();
                     // A stable order: the first file is the copy kept by default.
                     with_identity.sort_by(|a, b| a.0.path.cmp(&b.0.path));
+                    // One file reached through two paths (a subst or mapped drive
+                    // pointing at a scanned disk) is not a duplicate of itself: keep
+                    // its first path only. Hard links (more than one link) stay
+                    // listed, flagged, and are never selected by default.
+                    let mut seen_identities = HashSet::new();
+                    with_identity.retain(|(_, id)| {
+                        id.link_count > 1 || seen_identities.insert((id.device_id, id.file_index))
+                    });
                     (size, hash, with_identity)
                 })
                 .collect()
@@ -346,6 +358,9 @@ impl DuplicateDetector {
         let mut total_potential_savings = 0u64;
 
         for (size, hash, candidates) in full_hash_groups {
+            if candidates.len() < 2 {
+                continue;
+            }
             // Check hardlinks / clone identity
             let mut identity_count_map: HashMap<(u64, u64), usize> = HashMap::new();
             for (_, identity) in &candidates {
@@ -374,8 +389,10 @@ impl DuplicateDetector {
                     device_id: identity.device_id,
                     file_index: identity.file_index,
                     is_hardlink_or_clone,
-                    // By default, select all duplicates except the first one
-                    selected: idx > 0,
+                    // By default, select every copy except the first one. A hard link
+                    // or clone shares its data with another entry, so removing it
+                    // frees nothing and it is never selected automatically.
+                    selected: idx > 0 && !is_hardlink_or_clone,
                 });
             }
 
@@ -453,7 +470,7 @@ impl DuplicateDetector {
                         }
                     }
                     for (i, f) in group.files.iter_mut().enumerate() {
-                        f.selected = i != min_idx;
+                        f.selected = i != min_idx && !f.is_hardlink_or_clone;
                     }
                 }
                 SelectionHeuristic::KeepNewest => {
@@ -464,7 +481,7 @@ impl DuplicateDetector {
                         }
                     }
                     for (i, f) in group.files.iter_mut().enumerate() {
-                        f.selected = i != max_idx;
+                        f.selected = i != max_idx && !f.is_hardlink_or_clone;
                     }
                 }
                 SelectionHeuristic::KeepShortestPath => {
@@ -477,7 +494,7 @@ impl DuplicateDetector {
                         }
                     }
                     for (i, f) in group.files.iter_mut().enumerate() {
-                        f.selected = i != shortest_idx;
+                        f.selected = i != shortest_idx && !f.is_hardlink_or_clone;
                     }
                 }
                 SelectionHeuristic::KeepLongestPath => {
@@ -490,7 +507,7 @@ impl DuplicateDetector {
                         }
                     }
                     for (i, f) in group.files.iter_mut().enumerate() {
-                        f.selected = i != longest_idx;
+                        f.selected = i != longest_idx && !f.is_hardlink_or_clone;
                     }
                 }
             }
@@ -528,9 +545,32 @@ impl DuplicateDetector {
                 continue;
             };
 
+            // Every copy that stays, by path and by physical identity. A selected
+            // path that is the same file as a kept copy (overlapping roots, a subst
+            // or mapped drive, a hard link) is that copy: removing it removes the data.
+            let kept: Vec<&DuplicateFileEntry> = group
+                .files
+                .iter()
+                .filter(|f| !f.selected && f.path.is_file())
+                .collect();
+            let kept_paths: HashSet<String> = kept.iter().map(|f| path_key(&f.path)).collect();
+            let kept_identities: HashSet<(u64, u64)> = kept
+                .iter()
+                .filter_map(|f| platform.get_file_identity(&f.path).ok())
+                .map(|id| (id.device_id, id.file_index))
+                .collect();
+
             for file in selected {
                 if cancel.is_cancelled() {
                     break;
+                }
+                let same_as_kept = kept_paths.contains(&path_key(&file.path))
+                    || platform
+                        .get_file_identity(&file.path)
+                        .is_ok_and(|id| kept_identities.contains(&(id.device_id, id.file_index)));
+                if same_as_kept {
+                    rejected.push(reject(&file.path, "Same file as the copy that is kept"));
+                    continue;
                 }
                 match compute_full_hash(&file.path) {
                     Ok(hash) if hash == keeper_hash => {
@@ -605,6 +645,15 @@ impl DuplicateDetector {
             cancel,
         )
     }
+}
+
+/// Case-insensitive, separator-neutral key for comparing two spellings of a path.
+fn path_key(path: &Path) -> String {
+    dunce::simplified(path)
+        .to_string_lossy()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_lowercase()
 }
 
 /// Size, full hash and the files (with their identity) of one duplicate group.
