@@ -226,3 +226,30 @@ fn test_tolerant_permanent_delete_on_temp_dir() {
     assert!(freed > 0, "Freed bytes should be greater than zero");
     assert!(!sub.exists(), "Subdirectory should no longer exist");
 }
+
+#[test]
+fn test_partial_permanent_delete_is_not_reported_as_success() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let temp = tempdir().unwrap();
+    let sub = temp.path().join("cache");
+    fs::create_dir_all(&sub).unwrap();
+    fs::write(sub.join("free.bin"), b"can be deleted").unwrap();
+    let locked_path = sub.join("locked.bin");
+    fs::write(&locked_path, b"held open").unwrap();
+    // share_mode 0: no other handle may open, so delete fails.
+    let _held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&locked_path)
+        .unwrap();
+
+    let cancel = CancellationToken::new();
+    let (freed, err) = execute_tolerant_permanent_delete(&sub, &cancel);
+    assert!(freed > 0, "the deletable file still counts as freed");
+    assert!(
+        err.is_some(),
+        "a delete that leaves files behind must report an error"
+    );
+    assert!(locked_path.exists());
+}

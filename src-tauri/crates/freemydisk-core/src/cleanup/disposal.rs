@@ -529,15 +529,17 @@ pub fn execute_tolerant_permanent_delete(
             delete_directory_contents_tolerant(target, cancel);
         strip_readonly_attribute(target);
         let _ = remove_dir_with_sharing_retry(target);
-        if freed > 0 || deleted_count > 0 {
-            (freed, None)
-        } else if failed_count > 0 {
-            (
-                0,
-                Some("Directory contents could not be removed (files in use)".to_string()),
-            )
+        if failed_count > 0 {
+            // Partial deletes report what was freed and also that files remain,
+            // so the caller never counts the item as fully cleaned.
+            let msg = if freed > 0 || deleted_count > 0 {
+                format!("{} file(s) could not be removed (in use)", failed_count)
+            } else {
+                "Directory contents could not be removed (files in use)".to_string()
+            };
+            (freed, Some(msg))
         } else {
-            (0, None)
+            (freed, None)
         }
     } else {
         (0, None)
