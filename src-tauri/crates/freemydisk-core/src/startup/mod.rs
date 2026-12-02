@@ -80,10 +80,12 @@ impl StartupService {
         match self.platform.set_startup_entry_state(item_id, enable) {
             Ok(()) => Ok(()),
             Err(e) => {
+                // Only system-wide entries go through the elevated helper, and only
+                // when the write was refused for lack of rights.
                 if matches!(
                     e,
                     freemydisk_platform::traits::PlatformError::ElevationRequired(_)
-                ) || item_id.starts_with("hklm:run:")
+                ) && item_id.starts_with("hklm:run:")
                 {
                     let payload = serde_json::json!({
                         "entry_id": item_id,
@@ -119,10 +121,12 @@ impl StartupService {
         match self.platform.delete_startup_entry(item_id) {
             Ok(()) => Ok(()),
             Err(e) => {
+                // Only system-wide entries go through the elevated helper, and only
+                // when the write was refused for lack of rights.
                 if matches!(
                     e,
                     freemydisk_platform::traits::PlatformError::ElevationRequired(_)
-                ) || item_id.starts_with("hklm:run:")
+                ) && item_id.starts_with("hklm:run:")
                 {
                     let payload = serde_json::json!({
                         "entry_id": item_id,
