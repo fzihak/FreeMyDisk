@@ -159,7 +159,7 @@ These are the folders that most often top the list from the PowerShell command a
 | `Local\npm-cache`, `Local\pip`, `Local\Yarn` | Package manager caches | Use each tool's clean command |
 | `Local\Temp` | Temporary files | Empty it with apps closed |
 | `Local\Microsoft\Outlook` | Outlook's offline mailbox (`.ost`) | Lower **Mail to keep offline** in Outlook's account settings |
-| `Local\NVIDIA`, `Local\AMD`, `Local\D3DSCache` | Graphics shader caches | Safe to empty, games rebuild them |
+| `Local\NVIDIA`, `Local\AMD`, `Local\D3DSCache` | Graphics shader caches | Empty the cache folders inside, such as `DXCache`. Games rebuild them. See the [shader cache guide](/blog/how-to-clear-the-shader-cache-on-windows) |
 
 If one folder is far larger than everything else, deal with that app first. Cleaning twenty small folders rarely matters as much as fixing the one big one.
 

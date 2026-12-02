@@ -161,7 +161,7 @@ If you also installed older Android Studio versions side by side, uninstall the 
 
 ## Project build folders
 
-Every Android project you build has a `build` folder at the root and in each module, such as `app\build`, plus a project-level `.gradle` folder and, for projects with native code, a `.cxx` folder. Together they easily reach 1 GB per project.
+Every Android project you build has a `build` folder at the root and in each module, such as `app\build`, plus a project-level `.gradle` folder and, for projects with native code, a `.cxx` folder. Together they easily reach 1 GB per project. React Native projects also have a `node_modules` folder: see [clearing the npm, pnpm and Yarn cache](/blog/how-to-clear-the-npm-pnpm-and-yarn-cache-on-windows).
 
 - In a project you are working on, use **Build › Clean Project**, or `.\gradlew clean` in a terminal.
 - In projects you finished months ago, you can delete those folders. They are rebuilt by the next build.

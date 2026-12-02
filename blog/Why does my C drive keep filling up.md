@@ -128,13 +128,13 @@ Discord, Teams, Slack, WhatsApp, Zoom and Spotify all keep caches in AppData. Sp
 
 Steam, Epic Games, Battle.net and your graphics driver keep shader caches and downloaded update files. Big games also download updates of 10–50 GB before installing them.
 
-**Fix:** clear shader caches from Disk Cleanup (**DirectX Shader Cache**) or the GPU control panel, and move your game library to another drive from the launcher's settings.
+**Fix:** clear shader caches from Disk Cleanup (**DirectX Shader Cache**) or the GPU control panel, and move your game library to another drive from the launcher's settings. Our [shader cache guide](/blog/how-to-clear-the-shader-cache-on-windows) covers the NVIDIA, AMD, Intel and Steam caches too.
 
 ### 9. Developer caches and project folders
 
 npm, pnpm, Yarn, pip, Cargo, Gradle, Maven and NuGet keep a copy of every package version you have ever installed. Each project also has its own `node_modules`, `.venv` or `target` folder.
 
-**Fix:** clear the package caches with their own commands, and delete dependency folders of finished projects. See [clearing the npm, pnpm and Yarn cache](/blog/how-to-clear-the-npm-pnpm-and-yarn-cache-on-windows).
+**Fix:** clear the package caches with their own commands, and delete dependency folders of finished projects. See [clearing the npm, pnpm and Yarn cache](/blog/how-to-clear-the-npm-pnpm-and-yarn-cache-on-windows), and for Gradle, the Android SDK and emulators, [freeing space used by Android Studio](/blog/how-to-free-up-disk-space-used-by-android-studio).
 
 ### 10. Docker and WSL virtual disks
 

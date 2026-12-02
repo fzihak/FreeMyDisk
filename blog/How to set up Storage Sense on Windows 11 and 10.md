@@ -124,7 +124,7 @@ Storage Sense is good at what it does, but it only covers a small part of a mode
 
 - **Browser caches.** Chrome, Edge, Firefox and Brave keep their own caches, often several gigabytes. Our [browser cache guide](/blog/how-to-clear-the-browser-cache-on-windows) shows how to clear them.
 - **App caches.** Discord, Teams, Slack, Spotify, Zoom and game launchers keep caches in AppData. See [what is safe to delete in AppData](/blog/what-is-safe-to-delete-in-the-appdata-folder).
-- **Developer caches.** npm, pnpm, pip, Cargo, Gradle, Maven, NuGet, Docker and WSL can hold tens of gigabytes. See our [Docker and WSL guide](/blog/how-to-reclaim-disk-space-from-docker-desktop-and-wsl).
+- **Developer caches.** npm, pnpm, pip, Cargo, Gradle, Maven, NuGet, Docker and WSL can hold tens of gigabytes. See our [Docker and WSL guide](/blog/how-to-reclaim-disk-space-from-docker-desktop-and-wsl) and our guide to [Android Studio and Gradle](/blog/how-to-free-up-disk-space-used-by-android-studio).
 - **AI models** from Ollama, LM Studio and Hugging Face. See [how much space AI apps use](/blog/how-much-disk-space-ai-apps-use).
 - **Large files and duplicates** you have forgotten about. See [how to find large files](/blog/how-to-find-large-files-on-windows-10-and-11).
 - **The component store.** Superseded Windows Update files in `WinSxS` are cleaned by Disk Cleanup's **Windows Update Cleanup** or DISM. See [what the WinSxS folder is](/blog/what-is-the-winsxs-folder-and-how-to-shrink-it-safely).

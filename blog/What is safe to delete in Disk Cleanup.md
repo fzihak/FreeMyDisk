@@ -66,7 +66,7 @@ You may also see **System archived Windows Error Reporting** and **System queued
 
 ### DirectX Shader Cache
 
-**Safe.** Games and apps that use your graphics card compile *shaders*, small programs the GPU runs, and save them so the next start is faster. If you delete the cache, it is rebuilt automatically. The only side effect is that the first launch of a game afterwards can take a little longer or stutter for a moment while it compiles again.
+**Safe.** Games and apps that use your graphics card compile *shaders*, small programs the GPU runs, and save them so the next start is faster. If you delete the cache, it is rebuilt automatically. The only side effect is that the first launch of a game afterwards can take a little longer or stutter for a moment while it compiles again. NVIDIA, AMD, Intel and Steam keep caches of their own that this option doesn't empty: our [shader cache guide](/blog/how-to-clear-the-shader-cache-on-windows) covers each one.
 
 ### Delivery Optimization Files
 

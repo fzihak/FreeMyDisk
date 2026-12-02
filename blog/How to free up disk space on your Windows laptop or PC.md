@@ -148,7 +148,7 @@ Microsoft Teams, Slack, Discord, Spotify and WhatsApp Desktop are built on Elect
 
 ### Games and launchers
 
-Steam, Epic, Battle.net and the EA app keep download caches and shader caches. Steam can clear its download cache in **Settings → Downloads → Clear Download Cache**. The biggest wins, though, are games you no longer play — sort your library by size and uninstall from the launcher.
+Steam, Epic, Battle.net and the EA app keep download caches and shader caches. Steam can clear its download cache in **Settings → Downloads → Clear Download Cache**, and our [shader cache guide](/blog/how-to-clear-the-shader-cache-on-windows) shows how to clear the graphics driver and Steam shader caches. The biggest wins, though, are games you no longer play — sort your library by size and uninstall from the launcher.
 
 ## 5. For developers: the biggest offenders
 
@@ -163,7 +163,7 @@ pip cache purge                   # Python
 gradle --stop                     # stop daemons before clearing %USERPROFILE%\.gradle\caches
 ```
 
-And don't forget the build output inside your projects: old `node_modules`, Rust `target`, `.gradle` and `build` folders in projects you haven't opened in months. Each can be hundreds of megabytes, and they come back with a single install or build command. FreeMyDisk's **Developer Projects** view finds these across your drives and shows which projects have been dormant the longest.
+And don't forget the build output inside your projects: old `node_modules`, Rust `target`, `.gradle` and `build` folders in projects you haven't opened in months. Each can be hundreds of megabytes, and they come back with a single install or build command. FreeMyDisk's **Developer Projects** view finds these across your drives and shows which projects have been dormant the longest. Android developers should also read [how to free up space used by Android Studio](/blog/how-to-free-up-disk-space-used-by-android-studio), because emulators and SDK images often use more than all the caches together.
 
 ### Docker and WSL
 
