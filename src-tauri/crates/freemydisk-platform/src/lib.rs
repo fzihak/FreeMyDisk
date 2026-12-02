@@ -1,3 +1,4 @@
+pub mod helper_trust;
 pub mod io_priority;
 pub mod memory;
 pub mod power;

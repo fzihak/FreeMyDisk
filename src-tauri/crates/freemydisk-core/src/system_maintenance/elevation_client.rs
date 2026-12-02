@@ -75,6 +75,19 @@ impl ElevatedClient {
             ))
         })?;
 
+        // Release builds start the helper only from Program Files. In a folder the
+        // user can write to, any program running as the user could swap it and get
+        // administrator rights through the next UAC prompt.
+        #[cfg(not(debug_assertions))]
+        if !freemydisk_platform::helper_trust::is_trusted_helper_location(&helper_path) {
+            return Err(CoreError::Platform(
+                freemydisk_platform::traits::PlatformError::PermissionDenied(
+                    "Administrator features need FreeMyDisk installed for all users (in Program Files). This copy is installed in a folder your account can change, so its administrator helper is not started. Reinstall FreeMyDisk and choose \"Install for anyone using this computer\"."
+                        .to_string(),
+                ),
+            ));
+        }
+
         let platform = get_platform();
         let is_admin = platform.is_elevated();
         let session_token = Uuid::new_v4().to_string();
