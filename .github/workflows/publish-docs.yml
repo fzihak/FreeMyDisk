@@ -1,7 +1,7 @@
 name: Docs
 
 # The website (a separate, private Vercel project) publishes this repository's
-# wiki as https://freemydisk.vercel.app/docs. When a wiki page is created or
+# wiki as https://freemydisk.xyz/docs. When a wiki page is created or
 # edited, rebuild the website so the docs stay in sync.
 on:
   gollum:
