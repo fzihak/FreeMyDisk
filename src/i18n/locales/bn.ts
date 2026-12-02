@@ -485,6 +485,7 @@ export const bn: TranslationSchema = {
     "leftoverCount": "অবশিষ্ট ফোল্ডার",
     "leftoverSize": "অবশিষ্ট ফাইলের সাইজ",
     "cleanLeftovers": "অবশিষ্টাংশ মুছুন",
+    "registryBackupSaved": "মুছে ফেলা রেজিস্ট্রি কী-গুলোর ব্যাকআপ রাখা হয়েছে। কোনো কী ফিরিয়ে আনতে এই ফোল্ডারের .reg ফাইলটি খুলুন:",
     "cleaningLeftovers": "অবশিষ্টাংশ মোছা হচ্ছে...",
     "confidenceHigh": "নির্ভুলতা: উচ্চ",
     "confidenceMedium": "নির্ভুলতা: মধ্যম",

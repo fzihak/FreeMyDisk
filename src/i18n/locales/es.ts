@@ -485,6 +485,7 @@ export const es: TranslationSchema = {
     "leftoverCount": "carpetas huérfanas encontradas",
     "leftoverSize": "residuos recuperables",
     "cleanLeftovers": "Limpiar residuos seleccionados",
+    "registryBackupSaved": "Se hizo una copia de seguridad de las claves del registro eliminadas. Abra un archivo .reg de esta carpeta para restaurar su clave:",
     "cleaningLeftovers": "Limpiando restos huérfanos...",
     "confidenceHigh": "Confianza alta",
     "confidenceMedium": "Confianza media",

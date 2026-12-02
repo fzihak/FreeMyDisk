@@ -110,6 +110,8 @@ interface LeftoverCleanSummary {
   removed_folders: number;
   removed_registry_keys: number;
   failed: string[];
+  /** Folder with .reg exports of the removed registry keys. */
+  registry_backup_dir?: string | null;
 }
 
 export interface UninstallResult {
@@ -240,6 +242,12 @@ export const ApplicationsPage: React.FC = () => {
       toast.success(
         t.applications.cleanLeftovers,
         `${formatBytes(summary.freed_bytes)} ${t.cleanup.reclaimedSpace}`
+      );
+    }
+    if (summary.removed_registry_keys > 0 && summary.registry_backup_dir) {
+      toast.info(
+        t.applications.cleanLeftovers,
+        `${t.applications.registryBackupSaved} ${summary.registry_backup_dir}`
       );
     }
   };

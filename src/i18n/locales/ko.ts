@@ -485,6 +485,7 @@ export const ko: TranslationSchema = {
     "leftoverCount": "잔여 폴더 수",
     "leftoverSize": "잔여 용량",
     "cleanLeftovers": "잔여 파일 정리",
+    "registryBackupSaved": "삭제된 레지스트리 키를 백업했습니다. 키를 복원하려면 이 폴더의 .reg 파일을 여세요:",
     "cleaningLeftovers": "잔여 파일 정리 중...",
     "confidenceHigh": "신뢰도: 높음",
     "confidenceMedium": "신뢰도: 보통",

@@ -279,3 +279,121 @@ mod tests {
         assert!(!S::key_name_matches_app("Anything", "   "));
     }
 }
+
+/// Lower-case ASCII letters and digits of `s`, so "Google LLC" and "google"
+/// compare by their letters only.
+fn letters(s: &str) -> String {
+    s.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+/// Names the installed app that still uses a leftover key, or `None`.
+///
+/// Only the key's last segment is checked, since only that key is removed. For
+/// `HKLM\Software\Google` (a vendor key several apps share) it is in use while
+/// any installed app's publisher or name starts with "Google"; for
+/// `Software\<Vendor>\<App>` while an installed app's name contains `<App>`.
+/// Segments shorter than three letters are not matched.
+pub fn key_in_use_by(key_path: &str, installed: &[(String, Option<String>)]) -> Option<String> {
+    let last = key_path.trim().trim_end_matches('\\').rsplit('\\').next()?;
+    let seg = letters(last);
+    if seg.len() < 3 {
+        return None;
+    }
+    installed
+        .iter()
+        .find(|(name, publisher)| {
+            let name = letters(name);
+            // "Chrome" is in use by "Google Chrome"; short segments must be a prefix.
+            (if seg.len() >= 4 {
+                name.contains(&seg)
+            } else {
+                name.starts_with(&seg)
+            }) || publisher
+                .as_deref()
+                .is_some_and(|p| letters(p).starts_with(&seg))
+        })
+        .map(|(name, _)| name.clone())
+}
+
+/// Folder that holds `.reg` exports of removed leftover keys.
+pub fn registry_backup_dir() -> Option<std::path::PathBuf> {
+    crate::shared::paths::app_data_dir().map(|d| d.join("registry_backups"))
+}
+
+/// Exports `key_path` with `reg export` into `dir` and returns the file. The key
+/// can be restored by opening the file. Nothing may be deleted without it.
+#[cfg(target_os = "windows")]
+pub fn backup_registry_key(
+    key_path: &str,
+    dir: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+    std::fs::create_dir_all(dir).map_err(|e| format!("Backup folder: {}", e))?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let safe: String = key_path
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .take(120)
+        .collect();
+    let file = dir.join(format!("{}_{}.reg", stamp, safe));
+    let output = std::process::Command::new("reg.exe")
+        .arg("export")
+        .arg(key_path.trim())
+        .arg(&file)
+        .arg("/y")
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("reg export could not run: {}", e))?;
+    if output.status.success() && file.is_file() {
+        Ok(file)
+    } else {
+        Err(format!(
+            "Registry backup failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn backup_registry_key(
+    _key_path: &str,
+    _dir: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    Err("Registry backups are only supported on Windows".to_string())
+}
+
+#[cfg(test)]
+mod in_use_tests {
+    use super::key_in_use_by;
+
+    fn apps() -> Vec<(String, Option<String>)> {
+        vec![
+            ("Google Chrome".to_string(), Some("Google LLC".to_string())),
+            ("7-Zip 24.08".to_string(), Some("Igor Pavlov".to_string())),
+        ]
+    }
+
+    #[test]
+    fn vendor_keys_of_installed_apps_are_in_use() {
+        assert!(key_in_use_by(r"HKLM\Software\Google", &apps()).is_some());
+        assert!(key_in_use_by(r"HKCU\Software\WOW6432Node\Google\Chrome", &apps()).is_some());
+        assert!(key_in_use_by(r"HKCU\Software\7-Zip", &apps()).is_some());
+    }
+
+    #[test]
+    fn keys_of_removed_apps_are_free() {
+        assert!(key_in_use_by(r"HKCU\Software\OldVendor\GoneApp", &apps()).is_none());
+        // Removing Google\Picasa leaves the shared Google key alone.
+        assert!(key_in_use_by(r"HKCU\Software\Google\Picasa", &apps()).is_none());
+        // Short segments never match by prefix.
+        assert!(key_in_use_by(r"HKCU\Software\Go", &apps()).is_none());
+    }
+}

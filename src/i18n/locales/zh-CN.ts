@@ -485,6 +485,7 @@ export const zhCN: TranslationSchema = {
     "leftoverCount": "个孤立残留文件夹",
     "leftoverSize": "可回收残留垃圾",
     "cleanLeftovers": "清理选中的残留文件",
+    "registryBackupSaved": "已备份删除的注册表项。打开此文件夹中的 .reg 文件即可恢复对应的项:",
     "cleaningLeftovers": "正在清理残留文件...",
     "confidenceHigh": "高置信度 (极安全)",
     "confidenceMedium": "中置信度",

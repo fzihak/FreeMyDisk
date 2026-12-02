@@ -485,6 +485,7 @@ export const de: TranslationSchema = {
     "leftoverCount": "Reste-Ordner",
     "leftoverSize": "Größe der Reste",
     "cleanLeftovers": "Reste bereinigen",
+    "registryBackupSaved": "Die entfernten Registrierungsschlüssel wurden gesichert. Öffnen Sie eine .reg-Datei in diesem Ordner, um ihren Schlüssel wiederherzustellen:",
     "cleaningLeftovers": "Reste werden bereinigt...",
     "confidenceHigh": "Sicherheit: Hoch",
     "confidenceMedium": "Sicherheit: Mittel",

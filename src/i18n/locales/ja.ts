@@ -485,6 +485,7 @@ export const ja: TranslationSchema = {
     "leftoverCount": "残余フォルダー数",
     "leftoverSize": "残余容量",
     "cleanLeftovers": "残余ファイルを削除",
+    "registryBackupSaved": "削除したレジストリ キーはバックアップされました。キーを復元するには、このフォルダーの .reg ファイルを開きます:",
     "cleaningLeftovers": "残余ファイルを削除中...",
     "confidenceHigh": "信頼度: 高",
     "confidenceMedium": "信頼度: 中",

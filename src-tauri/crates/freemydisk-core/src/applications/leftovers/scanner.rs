@@ -6,7 +6,7 @@ use crate::cleanup::disposal::DisposalEngine;
 use crate::cleanup::plan::CleanupPlanItem;
 use crate::filesystem::journal::CrashRecoveryJournal;
 use crate::shared::progress::CancellationToken;
-use freemydisk_platform::PlatformFilesystem;
+use freemydisk_platform::{PlatformApplications, PlatformFilesystem};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -19,6 +19,10 @@ pub struct LeftoverCleanSummary {
     pub removed_registry_keys: usize,
     /// Paths or keys that could not be removed.
     pub failed: Vec<String>,
+    /// Folder with `.reg` exports of the removed registry keys; opening an
+    /// export restores its key.
+    #[serde(default)]
+    pub registry_backup_dir: Option<String>,
 }
 
 pub struct LeftoverScanner;
@@ -110,13 +114,52 @@ impl LeftoverScanner {
         let mut summary = LeftoverCleanSummary::default();
         let mut plan_items = Vec::new();
 
+        let is_key = |s: &str| {
+            let upper = s.trim().to_ascii_uppercase();
+            upper.starts_with(r"HKCU\") || upper.starts_with(r"HKLM\")
+        };
+        // Installed apps, read only when registry keys are to be removed. A failed
+        // listing blocks registry removal: a key may belong to an installed app.
+        let installed: Option<Vec<(String, Option<String>)>> =
+            if include_registry && paths_or_keys.iter().any(|p| is_key(p)) {
+                freemydisk_platform::get_platform()
+                    .list_installed_apps()
+                    .ok()
+                    .map(|apps| apps.into_iter().map(|a| (a.name, a.publisher)).collect())
+            } else {
+                None
+            };
+        let backup_dir = super::registry::registry_backup_dir();
+
         for item in paths_or_keys {
             let trimmed = item.trim();
-            let upper = trimmed.to_ascii_uppercase();
-            if upper.starts_with(r"HKCU\") || upper.starts_with(r"HKLM\") {
+            if is_key(trimmed) {
                 if !include_registry {
                     continue;
                 }
+                let Some(installed) = installed.as_deref() else {
+                    log::warn!("Installed apps could not be listed; keeping {}", trimmed);
+                    summary.failed.push(trimmed.to_string());
+                    continue;
+                };
+                if let Some(app) = super::registry::key_in_use_by(trimmed, installed) {
+                    log::warn!("Keeping {}: still used by installed app '{}'", trimmed, app);
+                    summary.failed.push(trimmed.to_string());
+                    continue;
+                }
+                // Export the key first; without a backup it is not deleted.
+                let backup = backup_dir
+                    .as_deref()
+                    .ok_or_else(|| "No folder for registry backups".to_string());
+                if let Err(e) =
+                    backup.and_then(|dir| super::registry::backup_registry_key(trimmed, dir))
+                {
+                    log::warn!("Keeping {}: {}", trimmed, e);
+                    summary.failed.push(trimmed.to_string());
+                    continue;
+                }
+                summary.registry_backup_dir =
+                    backup_dir.as_ref().map(|d| d.to_string_lossy().to_string());
                 match RegistryLeftoverScanner::clean_registry_key(trimmed) {
                     Ok(()) => summary.removed_registry_keys += 1,
                     Err(e) => {

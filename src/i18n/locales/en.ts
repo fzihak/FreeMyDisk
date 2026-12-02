@@ -485,6 +485,7 @@ export const en: TranslationSchema = {
     "leftoverCount": "orphaned folders found",
     "leftoverSize": "reclaimable leftover space",
     "cleanLeftovers": "Clean Selected Leftovers",
+    "registryBackupSaved": "Removed registry keys were backed up. Open a .reg file in this folder to restore its key:",
     "cleaningLeftovers": "Cleaning orphaned files...",
     "confidenceHigh": "High Confidence",
     "confidenceMedium": "Medium Confidence",

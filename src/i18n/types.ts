@@ -600,6 +600,7 @@ export interface TranslationSchema {
     leftoverCount: string;
     leftoverSize: string;
     cleanLeftovers: string;
+    registryBackupSaved: string;
     cleaningLeftovers: string;
     confidenceHigh: string;
     confidenceMedium: string;

@@ -485,6 +485,7 @@ export const fr: TranslationSchema = {
     "leftoverCount": "dossiers orphelins détectés",
     "leftoverSize": "résidus récupérables",
     "cleanLeftovers": "Nettoyer les résidus sélectionnés",
+    "registryBackupSaved": "Les clés de registre supprimées ont été sauvegardées. Ouvrez un fichier .reg de ce dossier pour restaurer sa clé :",
     "cleaningLeftovers": "Nettoyage des résidus en cours...",
     "confidenceHigh": "Confiance élevée",
     "confidenceMedium": "Confiance moyenne",

@@ -485,6 +485,7 @@ export const ptBR: TranslationSchema = {
     "leftoverCount": "pastas órfãs encontradas",
     "leftoverSize": "espaço residual recuperável",
     "cleanLeftovers": "Limpar Sobras Selecionadas",
+    "registryBackupSaved": "Foi feito backup das chaves de registro removidas. Abra um arquivo .reg desta pasta para restaurar a chave:",
     "cleaningLeftovers": "Limpando arquivos órfãos...",
     "confidenceHigh": "Alta Confiança",
     "confidenceMedium": "Média Confiança",
