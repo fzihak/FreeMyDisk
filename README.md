@@ -19,6 +19,8 @@
 
 <img src="docs/media/buttons/tech.svg" alt="Rust · Tauri 2 · React 19 · Windows 10 / 11 · GPL-3.0 · No telemetry" height="40" />
 
+<a href="https://www.producthunt.com/products/freemydisk"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/buttons/product-hunt-dark.svg" /><img src="docs/media/buttons/product-hunt-light.svg" alt="Follow FreeMyDisk on Product Hunt" height="40" /></picture></a>
+
 </div>
 
 ---
@@ -238,9 +240,10 @@ Needs Rust (stable), Node.js 20+, pnpm 9+ and the Visual Studio C++ build tools.
 
 Bug reports, rules and translations are all very welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), or [open an issue](https://github.com/fzihak/FreeMyDisk/issues/new). Questions and ideas go to [Discussions](https://github.com/fzihak/FreeMyDisk/discussions), and the full documentation lives in the [Wiki](https://github.com/fzihak/FreeMyDisk/wiki).
 
-If FreeMyDisk freed some space for you, a star helps other people find it:
+If FreeMyDisk freed some space for you, a star or a follow on Product Hunt helps other people find it:
 
 <a href="https://github.com/fzihak/FreeMyDisk/stargazers"><img src="docs/media/buttons/star.svg" alt="Star FreeMyDisk on GitHub" height="52" /></a>
+<a href="https://www.producthunt.com/products/freemydisk"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/buttons/product-hunt-dark.svg" /><img src="docs/media/buttons/product-hunt-light.svg" alt="Follow FreeMyDisk on Product Hunt" height="52" /></picture></a>
 
 <a href="https://star-history.com/#fzihak/FreeMyDisk&Date">
   <img src="https://api.star-history.com/svg?repos=fzihak/FreeMyDisk&type=Date" alt="Star history" width="600" />
