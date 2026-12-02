@@ -84,6 +84,12 @@ export const VirtualizationView: React.FC<{
   const [overview, setOverview] = useState<VirtualizationOverview | null>(null);
   const [loading, setLoading] = useState(false);
   const [compactingDistro, setCompactingDistro] = useState<string | null>(null);
+  // Compaction runs `wsl --shutdown`, so it waits for the user to confirm what stops.
+  const [confirmCompact, setConfirmCompact] = useState<{
+    distro: WslDistribution;
+    running: string[];
+    dockerRunning: boolean;
+  } | null>(null);
   const [pruningType, setPruningType] = useState<string | null>(null);
 
   const formatBytes = (bytes: number): string => {
@@ -111,11 +117,31 @@ export const VirtualizationView: React.FC<{
     loadOverview();
   }, [refreshToken]);
 
+  const requestCompactWsl = async (distro: WslDistribution) => {
+    // Read the current states: the overview on screen may be old.
+    let fresh = overview;
+    try {
+      fresh = await invoke<VirtualizationOverview>("get_virtualization_overview");
+      setOverview(fresh);
+    } catch {
+      // Fall back to the states already shown.
+    }
+    setConfirmCompact({
+      distro,
+      running: (fresh?.wsl_distributions ?? [])
+        .filter((d) => d.state.toLowerCase() === "running")
+        .map((d) => d.name),
+      dockerRunning: Boolean(fresh?.docker?.is_running),
+    });
+  };
+
   const handleCompactWsl = async (distro: WslDistribution) => {
+    setConfirmCompact(null);
     setCompactingDistro(distro.name);
     try {
       const result = await invoke<CompactionResult>("compact_wsl_distribution", {
         distroName: distro.name,
+        confirmShutdown: true,
       });
 
       if (result.success) {
@@ -321,7 +347,7 @@ export const VirtualizationView: React.FC<{
                     </div>
                     <WinUIButton
                       variant="standard"
-                      onClick={() => handleCompactWsl(distro)}
+                      onClick={() => requestCompactWsl(distro)}
                       disabled={isCompacting || Boolean(compactingDistro)}
                       icon={
                         isCompacting ? (
@@ -533,6 +559,44 @@ export const VirtualizationView: React.FC<{
           title={t.virtualization.vmNoDisks}
           description={t.virtualization.vmNoDisksDesc}
         />
+      )}
+      {confirmCompact && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fadeIn">
+          <Card className="max-w-lg w-full p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-lg bg-[var(--fill-subtle)] flex items-center justify-center text-[var(--brand-amber)] shrink-0">
+                <Warning20Regular className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3 className="text-base font-semibold text-[var(--text-primary)]">
+                  {t.virtualization.compactConfirmTitle}
+                </h3>
+                <p className="text-sm text-[var(--text-secondary)]">{t.virtualization.compactConfirmDesc}</p>
+              </div>
+            </div>
+            {(confirmCompact.running.length > 0 || confirmCompact.dockerRunning) && (
+              <div className="rounded-md border border-[var(--border-card)] bg-[var(--bg-input)] px-3 py-2 space-y-1 text-sm">
+                {confirmCompact.running.length > 0 && (
+                  <div className="text-[var(--text-primary)]">
+                    {t.virtualization.compactConfirmRunning}{" "}
+                    <span className="font-code">{confirmCompact.running.join(", ")}</span>
+                  </div>
+                )}
+                {confirmCompact.dockerRunning && (
+                  <div className="text-[var(--text-primary)]">{t.virtualization.compactConfirmDocker}</div>
+                )}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-1">
+              <WinUIButton variant="standard" onClick={() => setConfirmCompact(null)}>
+                {t.common.cancel}
+              </WinUIButton>
+              <WinUIButton variant="primary" onClick={() => handleCompactWsl(confirmCompact.distro)}>
+                {t.virtualization.compactConfirmAction}
+              </WinUIButton>
+            </div>
+          </Card>
+        </div>
       )}
     </div>
   );

@@ -849,6 +849,11 @@ export interface TranslationSchema {
     compacting: string;
     compactSuccess: string;
     compactError: string;
+    compactConfirmTitle: string;
+    compactConfirmDesc: string;
+    compactConfirmRunning: string;
+    compactConfirmDocker: string;
+    compactConfirmAction: string;
     stateRunning: string;
     stateStopped: string;
     defaultBadge: string;

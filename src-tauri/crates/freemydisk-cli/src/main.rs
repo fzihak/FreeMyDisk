@@ -319,7 +319,9 @@ enum Commands {
         #[arg(short, long, default_value_t = false)]
         list: bool,
 
-        /// Compact specified WSL2 distribution's VHDX virtual disk image
+        /// Compact specified WSL2 distribution's VHDX virtual disk image.
+        /// Runs `wsl --shutdown`: every WSL distribution and Docker Desktop's WSL
+        /// engine stop, and unsaved work in them is lost.
         #[arg(short, long)]
         compact: Option<String>,
 

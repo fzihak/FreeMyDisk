@@ -109,9 +109,16 @@ describe("VirtualizationView", () => {
 
     fireEvent.click(compactBtn);
 
+    // Compaction shuts down WSL, so it waits for the confirmation dialog.
+    const confirmBtn = await screen.findByRole("button", { name: /shut down and compact/i });
+    expect(invoke).not.toHaveBeenCalledWith("compact_wsl_distribution", expect.anything());
+
+    fireEvent.click(confirmBtn);
+
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith("compact_wsl_distribution", {
         distroName: "Ubuntu",
+        confirmShutdown: true,
       });
     });
   });

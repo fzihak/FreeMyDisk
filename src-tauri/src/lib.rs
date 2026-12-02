@@ -120,10 +120,19 @@ fn get_virtualization_overview() -> freemydisk_core::virtualization::Virtualizat
 async fn compact_wsl_distribution(
     distro_name: Option<String>,
     distroName: Option<String>,
+    confirm_shutdown: Option<bool>,
+    confirmShutdown: Option<bool>,
 ) -> Result<freemydisk_core::virtualization::CompactionResult, String> {
     let name = distro_name.or(distroName).unwrap_or_default();
     if name.trim().is_empty() {
         return Err("WSL distribution name cannot be empty".to_string());
+    }
+    // Compaction runs `wsl --shutdown`, which stops every distribution and
+    // Docker Desktop's WSL engine. It only runs after the user confirmed that.
+    if !confirm_shutdown.or(confirmShutdown).unwrap_or(false) {
+        return Err(
+            "Compacting shuts down all of WSL. Confirm the shutdown before compacting.".to_string(),
+        );
     }
     tauri::async_runtime::spawn_blocking(move || {
         let _bg_guard = freemydisk_platform::io_priority::BackgroundExecutionGuard::enter();
