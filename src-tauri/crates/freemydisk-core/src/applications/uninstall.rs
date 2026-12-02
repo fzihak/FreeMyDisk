@@ -2,8 +2,9 @@ use super::leftovers::models::LeftoverGroup;
 use super::leftovers::scanner::LeftoverScanner;
 use super::process_control::ProcessController;
 use super::InstalledAppInfo;
-use freemydisk_platform::{get_platform, PlatformApplications};
+use freemydisk_platform::{get_platform, PlatformApplications, UninstallerOutcome};
 use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UninstallResult {
@@ -14,85 +15,161 @@ pub struct UninstallResult {
     pub leftovers: Option<LeftoverGroup>,
 }
 
+/// How long to wait for an uninstaller and for its registration to disappear.
+#[derive(Debug, Clone, Copy)]
+pub struct UninstallWait {
+    /// Longest wait for the uninstaller process to exit.
+    pub process_timeout: Duration,
+    /// After the process exits, how long the app's uninstall registration may take
+    /// to disappear. Some uninstallers (NSIS, for example) start a copy of
+    /// themselves and exit at once, so the registration outlives the process.
+    pub registration_grace: Duration,
+    pub poll_interval: Duration,
+}
+
+impl Default for UninstallWait {
+    fn default() -> Self {
+        Self {
+            process_timeout: Duration::from_secs(30 * 60),
+            registration_grace: Duration::from_secs(120),
+            poll_interval: Duration::from_secs(2),
+        }
+    }
+}
+
 pub struct UninstallOrchestrator;
 
 impl UninstallOrchestrator {
     /// Full uninstallation pipeline:
     /// 1. Gracefully terminates any running processes belonging to the application
-    /// 2. Launches the application's native uninstaller
-    /// 3. Scans for residual files, directories, and registry keys for the application
-    /// 4. Returns the result and discovered leftovers for one-click cleanup
+    /// 2. Runs the application's native uninstaller and waits for it to finish
+    /// 3. Confirms the application is no longer registered as installed
+    /// 4. Only then scans for residual files, directories and registry keys
+    ///
+    /// When the app is still installed afterwards (the uninstaller was cancelled,
+    /// failed or is still running), no leftover scan runs: its install folder and
+    /// registry keys would otherwise be reported as leftovers of a live app.
     pub fn uninstall_and_scan(app: &InstalledAppInfo) -> Result<UninstallResult, String> {
-        // 1. Terminate any active running processes
-        if app.is_running {
-            let _ = ProcessController::terminate_app(app);
-        }
-
-        // 2. Launch native uninstaller
-        if let Some(ref uninst_cmd) = app.uninstall_string {
-            get_platform()
-                .launch_uninstaller(uninst_cmd)
-                .map_err(|e| e.to_string())?;
-        } else {
-            return Err(format!(
-                "No registered uninstall command found for application '{}'",
-                app.name
-            ));
-        }
-
-        // 3. Scan for leftovers
-        let leftovers = LeftoverScanner::scan_for_app(
-            &app.name,
-            app.publisher.as_deref(),
-            app.install_location.as_deref(),
-        );
-
-        let has_leftovers = !leftovers.items.is_empty();
-
-        Ok(UninstallResult {
-            app_id: app.id.clone(),
-            app_name: app.name.clone(),
-            success: true,
-            message: format!("Uninstaller launched for '{}'", app.name),
-            leftovers: if has_leftovers { Some(leftovers) } else { None },
-        })
+        Self::uninstall_and_scan_with(&get_platform(), app, UninstallWait::default())
     }
 
-    /// Full silent uninstallation pipeline:
-    /// Uses engine-tailored silent flags (MSI, Inno, NSIS, InstallShield, Squirrel)
-    pub fn uninstall_and_scan_silent(app: &InstalledAppInfo) -> Result<UninstallResult, String> {
-        // 1. Terminate any active running processes
+    pub fn uninstall_and_scan_with(
+        platform: &dyn PlatformApplications,
+        app: &InstalledAppInfo,
+        wait: UninstallWait,
+    ) -> Result<UninstallResult, String> {
+        let uninst_cmd = app.uninstall_string.as_deref().ok_or_else(|| {
+            format!(
+                "No registered uninstall command found for application '{}'",
+                app.name
+            )
+        })?;
+
         if app.is_running {
             let _ = ProcessController::terminate_app(app);
         }
 
-        // 2. Launch silent uninstaller
-        if let Some(ref uninst_cmd) = app.uninstall_string {
-            get_platform()
-                .launch_silent_uninstaller(uninst_cmd, app.install_location.as_deref())
-                .map_err(|e| e.to_string())?;
-        } else {
-            return Err(format!(
+        let outcome = platform
+            .run_uninstaller_and_wait(uninst_cmd, wait.process_timeout)
+            .map_err(|e| e.to_string())?;
+
+        Ok(Self::finish(platform, app, outcome, wait))
+    }
+
+    /// Silent variant with engine-tailored switches (MSI, Inno, NSIS, InstallShield,
+    /// Squirrel). The silent launcher gives no process to wait for, so the app's
+    /// registration is watched for the whole process timeout instead.
+    pub fn uninstall_and_scan_silent(app: &InstalledAppInfo) -> Result<UninstallResult, String> {
+        let platform = get_platform();
+        let uninst_cmd = app.uninstall_string.as_deref().ok_or_else(|| {
+            format!(
                 "No registered uninstall command found for application '{}'",
                 app.name
-            ));
+            )
+        })?;
+
+        if app.is_running {
+            let _ = ProcessController::terminate_app(app);
         }
 
-        // 3. Scan for leftovers
+        platform
+            .launch_silent_uninstaller(uninst_cmd, app.install_location.as_deref())
+            .map_err(|e| e.to_string())?;
+
+        let defaults = UninstallWait::default();
+        let wait = UninstallWait {
+            registration_grace: defaults.process_timeout,
+            ..defaults
+        };
+        Ok(Self::finish(
+            &platform,
+            app,
+            UninstallerOutcome::Unobserved,
+            wait,
+        ))
+    }
+
+    fn finish(
+        platform: &dyn PlatformApplications,
+        app: &InstalledAppInfo,
+        outcome: UninstallerOutcome,
+        wait: UninstallWait,
+    ) -> UninstallResult {
+        if !Self::wait_until_unregistered(platform, &app.id, wait) {
+            let message = match outcome {
+                UninstallerOutcome::Exited(code) if code != 0 => format!(
+                    "'{}' is still installed: its uninstaller ended with code {}. Nothing was cleaned.",
+                    app.name, code
+                ),
+                _ => format!(
+                    "'{}' is still installed: its uninstaller was cancelled or is still running. Scan for leftovers after it finishes.",
+                    app.name
+                ),
+            };
+            return UninstallResult {
+                app_id: app.id.clone(),
+                app_name: app.name.clone(),
+                success: false,
+                message,
+                leftovers: None,
+            };
+        }
+
         let leftovers = LeftoverScanner::scan_for_app(
             &app.name,
             app.publisher.as_deref(),
             app.install_location.as_deref(),
         );
 
-        let has_leftovers = !leftovers.items.is_empty();
-
-        Ok(UninstallResult {
+        UninstallResult {
             app_id: app.id.clone(),
             app_name: app.name.clone(),
             success: true,
-            message: format!("Silent uninstaller launched for '{}'", app.name),
-            leftovers: if has_leftovers { Some(leftovers) } else { None },
-        })
+            message: format!("'{}' was uninstalled", app.name),
+            leftovers: (!leftovers.items.is_empty()).then_some(leftovers),
+        }
+    }
+
+    /// True once no installed app with `app_id` is registered. A listing error
+    /// counts as still installed, so leftovers are never scanned on a guess.
+    fn wait_until_unregistered(
+        platform: &dyn PlatformApplications,
+        app_id: &str,
+        wait: UninstallWait,
+    ) -> bool {
+        let deadline = Instant::now() + wait.registration_grace;
+        loop {
+            let registered = platform
+                .list_installed_apps()
+                .map(|apps| apps.iter().any(|a| a.id == app_id))
+                .unwrap_or(true);
+            if !registered {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(wait.poll_interval);
+        }
     }
 }

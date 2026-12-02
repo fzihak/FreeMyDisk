@@ -1,8 +1,6 @@
 use super::models::{CompactionResult, WslDistribution};
 use crate::shared::errors::CoreError;
 #[cfg(target_os = "windows")]
-use freemydisk_platform::PlatformElevation;
-#[cfg(target_os = "windows")]
 use std::collections::HashMap;
 #[cfg(target_os = "windows")]
 use std::path::PathBuf;
@@ -146,7 +144,7 @@ impl WslManager {
     /// Sequence:
     /// 1. Issues `wsl --terminate <distro>` and `wsl --shutdown` to flush buffers and release file locks.
     /// 2. Polls filesystem to verify kernel file handle release on ext4.vhdx.
-    /// 3. Executes diskpart via `ElevatedClient` (UAC elevation) or direct elevated diskpart script.
+    /// 3. Executes diskpart through the elevated helper (`ElevatedClient`, UAC prompt when needed).
     /// 4. Re-measures physical VHDX byte size and reports exact storage reclaimed.
     pub fn compact_distribution(distro_name: &str) -> Result<CompactionResult, CoreError> {
         #[cfg(not(target_os = "windows"))]
@@ -165,7 +163,6 @@ impl WslManager {
 
     #[cfg(target_os = "windows")]
     fn compact_distribution_windows(distro_name: &str) -> Result<CompactionResult, CoreError> {
-        use std::io::Write;
         use std::os::windows::process::CommandExt;
 
         const CREATE_NO_WINDOW: u32 = 0x08000000;
@@ -232,136 +229,20 @@ impl WslManager {
             );
         }
 
-        // 3. Compaction execution with Elevation Awareness:
+        // 3. Compact through the elevated helper only. It receives the diskpart
+        // script on stdin, so no unelevated process can change the commands that
+        // diskpart runs as administrator (a script file in %TEMP% could be swapped).
+        // When the helper is missing or elevation is refused, nothing else runs.
         let vhdx_str = target.vhdx_path.to_string_lossy().to_string();
-        let platform = freemydisk_platform::get_platform();
-        let is_admin = platform.is_elevated();
-        let mut compaction_err: Option<String> = None;
-
-        // Route A: Check if freemydisk-elevated helper is discovered
-        let helper_opt =
-            crate::system_maintenance::elevation_client::ElevatedClient::find_helper_executable();
-        let used_helper = if helper_opt.is_some() {
+        let compaction_err: Option<String> =
             match crate::system_maintenance::elevation_client::ElevatedClient::execute_action(
                 "wsl_vhdx_optimize",
                 &vhdx_str,
             ) {
-                Ok(resp) => {
-                    if !resp.success {
-                        compaction_err = Some(resp.message);
-                    }
-                    true
-                }
-                Err(e) => {
-                    log::warn!(
-                        "ElevatedClient invocation error: {e}, falling back to direct diskpart"
-                    );
-                    compaction_err = Some(e.to_string());
-                    false
-                }
-            }
-        } else {
-            false
-        };
-
-        // Route B: Helper not available, execute direct diskpart or PowerShell RunAs fallback
-        if !used_helper {
-            let script_content = format!(
-                "select vdisk file=\"{}\"\r\nattach vdisk readonly\r\ncompact vdisk\r\ndetach vdisk\r\nexit\r\n",
-                vhdx_str.replace('"', "")
-            );
-            let temp_dir = std::env::temp_dir();
-            let script_file = temp_dir.join(format!("fmd_compact_{}.txt", uuid::Uuid::new_v4()));
-
-            match std::fs::File::create(&script_file) {
-                Ok(mut file) => {
-                    let _ = file.write_all(script_content.as_bytes());
-                    drop(file);
-
-                    if is_admin {
-                        let output = std::process::Command::new("diskpart.exe")
-                            .args(["/s", &script_file.to_string_lossy()])
-                            .creation_flags(CREATE_NO_WINDOW)
-                            .output();
-
-                        match output {
-                            Ok(out) => {
-                                let stdout_str = String::from_utf8_lossy(&out.stdout).to_string();
-                                let stderr_str = String::from_utf8_lossy(&out.stderr).to_string();
-
-                                if stdout_str
-                                    .to_lowercase()
-                                    .contains("diskpart has encountered an error")
-                                {
-                                    let err_detail = stdout_str
-                                        .lines()
-                                        .filter(|l| {
-                                            let low = l.to_lowercase();
-                                            low.contains("error")
-                                                || low.contains("cannot access")
-                                                || low.contains("failed")
-                                        })
-                                        .collect::<Vec<_>>()
-                                        .join("; ");
-                                    compaction_err = Some(if err_detail.is_empty() {
-                                        stdout_str
-                                    } else {
-                                        err_detail
-                                    });
-                                } else if !out.status.success() {
-                                    compaction_err = Some(if !stderr_str.trim().is_empty() {
-                                        stderr_str
-                                    } else if !stdout_str.trim().is_empty() {
-                                        stdout_str
-                                    } else {
-                                        "diskpart.exe exited with non-zero failure code".to_string()
-                                    });
-                                } else {
-                                    compaction_err = None;
-                                }
-                            }
-                            Err(e) => {
-                                compaction_err =
-                                    Some(format!("Failed to invoke diskpart.exe: {e}"));
-                            }
-                        }
-                    } else {
-                        // Current process is non-elevated: trigger UAC elevation prompt via PowerShell
-                        let script_str = script_file.to_string_lossy().replace('\'', "''");
-                        let ps_cmd = format!(
-                            "Start-Process diskpart.exe -ArgumentList '/s \"{}\"' -Verb RunAs -WindowStyle Hidden -Wait",
-                            script_str
-                        );
-                        let ps_status = std::process::Command::new("powershell")
-                            .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
-                            .creation_flags(CREATE_NO_WINDOW)
-                            .status();
-
-                        match ps_status {
-                            Ok(s) if s.success() => {
-                                compaction_err = None;
-                            }
-                            Ok(_) => {
-                                compaction_err = Some(
-                                    "UAC Administrator elevation was cancelled or denied by user."
-                                        .to_string(),
-                                );
-                            }
-                            Err(e) => {
-                                compaction_err =
-                                    Some(format!("Failed to prompt for UAC elevation: {e}"));
-                            }
-                        }
-                    }
-
-                    let _ = std::fs::remove_file(&script_file);
-                }
-                Err(e) => {
-                    compaction_err =
-                        Some(format!("Failed to write temporary diskpart script: {e}"));
-                }
-            }
-        }
+                Ok(resp) if resp.success => None,
+                Ok(resp) => Some(resp.message),
+                Err(e) => Some(e.to_string()),
+            };
 
         let after_bytes = std::fs::metadata(&target.vhdx_path)
             .map(|m| m.len())

@@ -196,11 +196,31 @@ pub struct RawUwpApp {
     pub icon_data_url: Option<String>,
 }
 
+/// What is known about an uninstaller after waiting for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UninstallerOutcome {
+    /// The uninstaller process ended with this exit code.
+    Exited(u32),
+    /// The uninstaller was started but its end could not be observed: the shell
+    /// gave no process handle, or it was still running when the wait timed out.
+    Unobserved,
+}
+
 pub trait PlatformApplications: Send + Sync {
     fn list_installed_apps(&self) -> Result<Vec<RawInstalledApp>, PlatformError>;
     fn list_running_processes(&self) -> Result<Vec<RawRunningProcess>, PlatformError>;
     fn terminate_process(&self, pid: u32) -> Result<(), PlatformError>;
     fn launch_uninstaller(&self, uninstall_string: &str) -> Result<(), PlatformError>;
+    /// Starts the uninstaller and waits up to `timeout` for the process it starts
+    /// to exit. Platforms that cannot wait only launch it.
+    fn run_uninstaller_and_wait(
+        &self,
+        uninstall_string: &str,
+        _timeout: std::time::Duration,
+    ) -> Result<UninstallerOutcome, PlatformError> {
+        self.launch_uninstaller(uninstall_string)
+            .map(|()| UninstallerOutcome::Unobserved)
+    }
     fn launch_silent_uninstaller(
         &self,
         uninstall_string: &str,

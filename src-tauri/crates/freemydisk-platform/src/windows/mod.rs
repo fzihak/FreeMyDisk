@@ -707,6 +707,24 @@ impl PlatformApplications for WindowsPlatform {
         applications::WindowsApplicationsHandler::new().launch_uninstaller(uninstall_string)
     }
 
+    fn launch_silent_uninstaller(
+        &self,
+        uninstall_string: &str,
+        install_dir: Option<&str>,
+    ) -> Result<(), PlatformError> {
+        applications::WindowsApplicationsHandler::new()
+            .launch_silent_uninstaller(uninstall_string, install_dir)
+    }
+
+    fn run_uninstaller_and_wait(
+        &self,
+        uninstall_string: &str,
+        timeout: std::time::Duration,
+    ) -> Result<crate::traits::UninstallerOutcome, PlatformError> {
+        applications::WindowsApplicationsHandler::new()
+            .run_uninstaller_and_wait(uninstall_string, timeout)
+    }
+
     fn list_uwp_apps(&self) -> Result<Vec<RawUwpApp>, PlatformError> {
         applications::WindowsApplicationsHandler::new().list_uwp_apps()
     }

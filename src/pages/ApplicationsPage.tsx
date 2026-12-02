@@ -142,6 +142,8 @@ export const ApplicationsPage: React.FC = () => {
   const [closingAppId, setClosingAppId] = useState<string | null>(null);
   const [huntingAppId, setHuntingAppId] = useState<string | null>(null);
   const [leftoverModalResult, setLeftoverModalResult] = useState<UninstallResult | null>(null);
+  // Items ticked in the post-uninstall modal. Only high-confidence items start ticked.
+  const [modalSelectedPaths, setModalSelectedPaths] = useState<Set<string>>(new Set());
   const [cleaningModalLeftovers, setCleaningModalLeftovers] = useState(false);
 
   const formatBytes = (bytes: number): string => {
@@ -306,7 +308,17 @@ export const ApplicationsPage: React.FC = () => {
       const result = await invoke<UninstallResult>("uninstall_and_scan", {
         appId: app.id,
       });
-      if (result.leftovers && result.leftovers.items.length > 0) {
+      if (!result.success) {
+        // Still installed (cancelled, failed or still running): nothing was scanned.
+        toast.warning(t.applications.uninstall, result.message);
+      } else if (result.leftovers && result.leftovers.items.length > 0) {
+        setModalSelectedPaths(
+          new Set(
+            result.leftovers.items
+              .filter((i) => i.confidence.toLowerCase() === "high")
+              .map((i) => i.path_or_key)
+          )
+        );
         setLeftoverModalResult(result);
       } else {
         toast.success(t.applications.uninstall, result.message);
@@ -319,10 +331,20 @@ export const ApplicationsPage: React.FC = () => {
     }
   };
 
+  const toggleModalItem = (path: string) => {
+    const next = new Set(modalSelectedPaths);
+    if (next.has(path)) next.delete(path);
+    else next.add(path);
+    setModalSelectedPaths(next);
+  };
+
   const handleCleanModalLeftovers = async (group: LeftoverGroup) => {
+    const paths = group.items
+      .map((i) => i.path_or_key)
+      .filter((p) => modalSelectedPaths.has(p));
+    if (paths.length === 0) return;
     setCleaningModalLeftovers(true);
     try {
-      const paths = group.items.map((i) => i.path_or_key);
       const summary = await invoke<LeftoverCleanSummary>("clean_leftovers_safe", {
         paths,
         includeRegistry: true,
@@ -1096,23 +1118,54 @@ export const ApplicationsPage: React.FC = () => {
             </div>
 
             <div className="rounded-md border border-[var(--border-card)] bg-[var(--bg-input)] max-h-60 overflow-y-auto divide-y divide-[var(--border-divider)]">
-              {leftoverModalResult.leftovers.items.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
-                  <span className="font-code text-xs truncate text-[var(--text-secondary)]" title={item.path_or_key}>
-                    {item.path_or_key}
-                  </span>
-                  <span className="shrink-0 text-xs font-ibm-mono text-[var(--text-primary)]">
-                    {formatBytes(item.size_bytes)}
-                  </span>
-                </div>
-              ))}
+              {leftoverModalResult.leftovers.items.map((item) => {
+                const isSelected = modalSelectedPaths.has(item.path_or_key);
+                const conf = item.confidence.toLowerCase();
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => toggleModalItem(item.path_or_key)}
+                    className={`flex items-center gap-2 px-3 py-1.5 cursor-pointer ${
+                      isSelected ? "bg-[var(--fill-subtle)]" : "hover:bg-[var(--fill-subtle)]"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => toggleModalItem(item.path_or_key)}
+                      className="accent-[var(--accent)] w-4 h-4 shrink-0 cursor-pointer"
+                    />
+                    <span
+                      className="flex-1 min-w-0 font-code text-xs truncate text-[var(--text-secondary)]"
+                      title={item.path_or_key}
+                    >
+                      {item.path_or_key}
+                    </span>
+                    <Badge tone={confidenceTone(conf)} className="shrink-0">
+                      {conf === "high"
+                        ? t.applications.confidenceHigh
+                        : conf === "medium"
+                        ? t.applications.confidenceMedium
+                        : t.applications.confidenceLow}
+                    </Badge>
+                    <span className="shrink-0 text-xs font-ibm-mono text-[var(--text-primary)]">
+                      {formatBytes(item.size_bytes)}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
 
             <div className="flex items-center justify-between gap-3 pt-1">
               <div className="text-sm text-[var(--text-secondary)]">
                 {t.applications.leftoverSize}:{" "}
                 <span className="font-ibm-mono font-semibold text-[var(--text-primary)]">
-                  {formatBytes(leftoverModalResult.leftovers.total_size_bytes)}
+                  {formatBytes(
+                    leftoverModalResult.leftovers.items
+                      .filter((i) => modalSelectedPaths.has(i.path_or_key))
+                      .reduce((sum, i) => sum + i.size_bytes, 0)
+                  )}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -1126,7 +1179,7 @@ export const ApplicationsPage: React.FC = () => {
                 <WinUIButton
                   variant="primary"
                   onClick={() => handleCleanModalLeftovers(leftoverModalResult.leftovers!)}
-                  disabled={cleaningModalLeftovers}
+                  disabled={cleaningModalLeftovers || modalSelectedPaths.size === 0}
                   icon={
                     cleaningModalLeftovers ? <ArrowClockwise20Regular className="w-4 h-4 animate-spin" /> : undefined
                   }

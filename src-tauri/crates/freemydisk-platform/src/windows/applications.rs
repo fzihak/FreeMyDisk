@@ -22,6 +22,97 @@ pub enum InstallerEngine {
     Generic,
 }
 
+const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_PATH_NOT_FOUND: u32 = 3;
+const ERROR_CANCELLED: u32 = 1223;
+
+/// Launch errors that retrying with elevation cannot fix.
+fn is_final_launch_error(code: u32) -> bool {
+    matches!(
+        code,
+        ERROR_CANCELLED | ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND
+    )
+}
+
+fn launch_error(file: &str, code: u32) -> PlatformError {
+    match code {
+        ERROR_CANCELLED => PlatformError::PermissionDenied(
+            "The uninstaller was not started: the administrator prompt was cancelled.".to_string(),
+        ),
+        ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => PlatformError::OperationFailed(format!(
+            "The registered uninstaller was not found: {}",
+            file
+        )),
+        _ => PlatformError::OperationFailed(format!(
+            "Failed to launch uninstaller '{}' (error {})",
+            file, code
+        )),
+    }
+}
+
+/// Starts `file` through the shell and returns a handle to the new process
+/// (null when the shell started it without one), or the Win32 error code.
+fn shell_execute_with_handle(
+    verb: &str,
+    file: &str,
+    args: Option<&str>,
+) -> Result<windows_sys::Win32::Foundation::HANDLE, u32> {
+    use windows_sys::Win32::Foundation::GetLastError;
+    use windows_sys::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let to_wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+    let verb_w = to_wide(verb);
+    let file_w = to_wide(file);
+    let args_w = args.map(to_wide);
+
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = verb_w.as_ptr();
+    info.lpFile = file_w.as_ptr();
+    info.lpParameters = args_w
+        .as_ref()
+        .map(|w| w.as_ptr())
+        .unwrap_or(std::ptr::null());
+    info.nShow = SW_SHOWNORMAL;
+
+    if unsafe { ShellExecuteExW(&mut info) } != 0 {
+        Ok(info.hProcess)
+    } else {
+        Err(unsafe { GetLastError() })
+    }
+}
+
+/// Waits for `process` to exit (up to `timeout`) and closes the handle.
+fn wait_for_process(
+    process: windows_sys::Win32::Foundation::HANDLE,
+    timeout: std::time::Duration,
+) -> crate::traits::UninstallerOutcome {
+    use crate::traits::UninstallerOutcome;
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+
+    if process.is_null() {
+        return UninstallerOutcome::Unobserved;
+    }
+    let millis = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX - 1);
+    let outcome = if unsafe { WaitForSingleObject(process, millis) } == WAIT_OBJECT_0 {
+        let mut code = 0u32;
+        if unsafe { GetExitCodeProcess(process, &mut code) } != 0 {
+            UninstallerOutcome::Exited(code)
+        } else {
+            UninstallerOutcome::Unobserved
+        }
+    } else {
+        UninstallerOutcome::Unobserved
+    };
+    unsafe { CloseHandle(process) };
+    outcome
+}
+
 /// Full executable path of a running process, when the caller may query it.
 fn process_image_path(pid: u32) -> Option<String> {
     use windows_sys::Win32::Foundation::CloseHandle;
@@ -714,6 +805,29 @@ impl PlatformApplications for WindowsApplicationsHandler {
             "Failed to launch silent uninstaller for '{}'",
             file
         )))
+    }
+
+    fn run_uninstaller_and_wait(
+        &self,
+        uninstall_string: &str,
+        timeout: std::time::Duration,
+    ) -> Result<crate::traits::UninstallerOutcome, PlatformError> {
+        let trimmed = uninstall_string.trim();
+        if trimmed.is_empty() {
+            return Err(PlatformError::OperationFailed(
+                "Empty uninstall string".to_string(),
+            ));
+        }
+        let (file, args) = WindowsApplicationsHandler::parse_uninstall_string(trimmed);
+        let process = match shell_execute_with_handle("open", &file, args.as_deref()) {
+            Ok(h) => h,
+            // Cancelling the UAC prompt, or a missing uninstaller, is final.
+            Err(code) if is_final_launch_error(code) => return Err(launch_error(&file, code)),
+            // Anything else (for example ERROR_ELEVATION_REQUIRED): ask for elevation.
+            Err(_) => shell_execute_with_handle("runas", &file, args.as_deref())
+                .map_err(|code| launch_error(&file, code))?,
+        };
+        Ok(wait_for_process(process, timeout))
     }
 
     fn list_uwp_apps(&self) -> Result<Vec<RawUwpApp>, PlatformError> {
