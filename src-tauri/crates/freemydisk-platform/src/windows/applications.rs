@@ -86,6 +86,34 @@ fn shell_execute_with_handle(
     }
 }
 
+/// Starts `file` without waiting for it: with "open" first, then with an
+/// elevation prompt. A cancelled prompt or a missing file is reported.
+fn start_detached(file: &str, args: Option<&str>) -> Result<(), PlatformError> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    let process = match shell_execute_with_handle("open", file, args) {
+        Ok(h) => h,
+        Err(code) if is_final_launch_error(code) => return Err(launch_error(file, code)),
+        Err(_) => shell_execute_with_handle("runas", file, args)
+            .map_err(|code| launch_error(file, code))?,
+    };
+    if !process.is_null() {
+        unsafe { CloseHandle(process) };
+    }
+    Ok(())
+}
+
+/// True for a package full name such as
+/// `Microsoft.WindowsCalculator_11.2307.4.0_x64__8wekyb3d8bbwe`: only ASCII
+/// letters, digits and `.`, `-`, `_`, `~`, so it cannot carry quotes or other
+/// PowerShell syntax.
+pub fn is_valid_package_full_name(name: &str) -> bool {
+    (1..=255).contains(&name.len())
+        && name.contains('_')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'~'))
+}
+
 /// Waits for `process` to exit (up to `timeout`) and closes the handle.
 fn wait_for_process(
     process: windows_sys::Win32::Foundation::HANDLE,
@@ -648,74 +676,8 @@ impl PlatformApplications for WindowsApplicationsHandler {
                 "Empty uninstall string".to_string(),
             ));
         }
-
         let (file, args) = WindowsApplicationsHandler::parse_uninstall_string(trimmed);
-
-        let to_wide =
-            |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
-
-        let file_w = to_wide(&file);
-        let args_w = args.as_deref().map(&to_wide);
-        let args_ptr = args_w
-            .as_ref()
-            .map(|w| w.as_ptr())
-            .unwrap_or(std::ptr::null());
-
-        let verb_open = to_wide("open");
-        let verb_runas = to_wide("runas");
-
-        unsafe {
-            use windows_sys::Win32::UI::Shell::ShellExecuteW;
-            use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-
-            // 1. Try with "open" (standard shell launch, triggers UAC prompt if required by binary manifest)
-            let res = ShellExecuteW(
-                std::ptr::null_mut(),
-                verb_open.as_ptr(),
-                file_w.as_ptr(),
-                args_ptr,
-                std::ptr::null(),
-                SW_SHOWNORMAL as _,
-            );
-
-            if (res as usize) > 32 {
-                return Ok(());
-            }
-
-            // 2. Retry with "runas" (forces UAC elevation dialog)
-            let res_runas = ShellExecuteW(
-                std::ptr::null_mut(),
-                verb_runas.as_ptr(),
-                file_w.as_ptr(),
-                args_ptr,
-                std::ptr::null(),
-                SW_SHOWNORMAL as _,
-            );
-
-            if (res_runas as usize) > 32 {
-                return Ok(());
-            }
-        }
-
-        // 3. Fallback: PowerShell Start-Process with -Verb RunAs
-        let mut ps_args = format!("Start-Process -FilePath '{}'", file.replace('\'', "''"));
-        if let Some(ref a) = args {
-            ps_args.push_str(&format!(" -ArgumentList '{}'", a.replace('\'', "''")));
-        }
-        ps_args.push_str(" -Verb RunAs -ErrorAction SilentlyContinue");
-
-        let status = hidden_cmd("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &ps_args])
-            .spawn();
-
-        if status.is_ok() {
-            return Ok(());
-        }
-
-        Err(PlatformError::OperationFailed(format!(
-            "Failed to launch uninstaller for '{}'",
-            file
-        )))
+        start_detached(&file, args.as_deref())
     }
 
     fn launch_silent_uninstaller(
@@ -737,74 +699,7 @@ impl PlatformApplications for WindowsApplicationsHandler {
             args.as_deref(),
             install_dir,
         );
-
-        let final_args = silent_args.as_deref().or(args.as_deref());
-
-        let to_wide =
-            |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
-
-        let file_w = to_wide(&file);
-        let args_w = final_args.map(&to_wide);
-        let args_ptr = args_w
-            .as_ref()
-            .map(|w| w.as_ptr())
-            .unwrap_or(std::ptr::null());
-
-        let verb_open = to_wide("open");
-        let verb_runas = to_wide("runas");
-
-        unsafe {
-            use windows_sys::Win32::UI::Shell::ShellExecuteW;
-            use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-
-            // 1. Try with "open"
-            let res = ShellExecuteW(
-                std::ptr::null_mut(),
-                verb_open.as_ptr(),
-                file_w.as_ptr(),
-                args_ptr,
-                std::ptr::null(),
-                SW_SHOWNORMAL as _,
-            );
-
-            if (res as usize) > 32 {
-                return Ok(());
-            }
-
-            // 2. Retry with "runas"
-            let res_runas = ShellExecuteW(
-                std::ptr::null_mut(),
-                verb_runas.as_ptr(),
-                file_w.as_ptr(),
-                args_ptr,
-                std::ptr::null(),
-                SW_SHOWNORMAL as _,
-            );
-
-            if (res_runas as usize) > 32 {
-                return Ok(());
-            }
-        }
-
-        // 3. Fallback: PowerShell Start-Process with -Verb RunAs
-        let mut ps_args = format!("Start-Process -FilePath '{}'", file.replace('\'', "''"));
-        if let Some(fa) = final_args {
-            ps_args.push_str(&format!(" -ArgumentList '{}'", fa.replace('\'', "''")));
-        }
-        ps_args.push_str(" -Verb RunAs -ErrorAction SilentlyContinue");
-
-        let status = hidden_cmd("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &ps_args])
-            .spawn();
-
-        if status.is_ok() {
-            return Ok(());
-        }
-
-        Err(PlatformError::OperationFailed(format!(
-            "Failed to launch silent uninstaller for '{}'",
-            file
-        )))
+        start_detached(&file, silent_args.as_deref().or(args.as_deref()))
     }
 
     fn run_uninstaller_and_wait(
@@ -916,60 +811,80 @@ impl PlatformApplications for WindowsApplicationsHandler {
     }
 
     fn uninstall_uwp_app(&self, package_full_name: &str) -> Result<(), PlatformError> {
-        let safe_name = package_full_name.replace('\'', "''").replace('"', "");
+        // The name goes into a PowerShell command, so it must be a plain package
+        // full name (no quotes of any kind) and belong to an installed package.
+        if !is_valid_package_full_name(package_full_name) {
+            return Err(PlatformError::OperationFailed(
+                "Invalid package name".to_string(),
+            ));
+        }
+        let installed = self
+            .list_uwp_apps()?
+            .iter()
+            .any(|a| a.package_full_name == package_full_name);
+        if !installed {
+            return Err(PlatformError::OperationFailed(
+                "The selected app is no longer installed.".to_string(),
+            ));
+        }
 
-        // 1. Try non-elevated removal first
+        // 1. Remove it for the current user.
         let script = format!(
             "Remove-AppxPackage -Package '{}' -ErrorAction Stop",
-            safe_name
+            package_full_name
         );
         let output = hidden_cmd("powershell")
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .output();
-
-        if let Ok(out) = output {
-            if out.status.success() {
-                return Ok(());
-            }
+        if output.is_ok_and(|o| o.status.success()) {
+            return Ok(());
         }
 
-        // 2. Launch with ShellExecuteW runas for elevation (AllUsers)
-        let to_wide =
-            |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
-
-        let file_w = to_wide("powershell.exe");
+        // 2. Provisioned or all-user packages need an elevated removal. Wait for
+        // it and report its result instead of assuming it worked.
         let ps_args = format!(
-            "-NoProfile -WindowStyle Hidden -Command \"Remove-AppxPackage -Package '{}' -AllUsers\"",
-            safe_name
+            "-NoProfile -NonInteractive -WindowStyle Hidden -Command \"Remove-AppxPackage -Package '{}' -AllUsers -ErrorAction Stop\"",
+            package_full_name
         );
-        let args_w = to_wide(&ps_args);
-        let verb_runas = to_wide("runas");
-
-        unsafe {
-            use windows_sys::Win32::UI::Shell::ShellExecuteW;
-            use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
-
-            let res = ShellExecuteW(
-                std::ptr::null_mut(),
-                verb_runas.as_ptr(),
-                file_w.as_ptr(),
-                args_w.as_ptr(),
-                std::ptr::null(),
-                SW_HIDE as _,
-            );
-
-            if (res as usize) > 32 {
-                return Ok(());
+        let process = shell_execute_with_handle("runas", "powershell.exe", Some(&ps_args))
+            .map_err(|code| launch_error("powershell.exe", code))?;
+        match wait_for_process(process, std::time::Duration::from_secs(10 * 60)) {
+            crate::traits::UninstallerOutcome::Exited(0) => Ok(()),
+            crate::traits::UninstallerOutcome::Exited(code) => {
+                Err(PlatformError::OperationFailed(format!(
+                    "Removing package '{}' failed (exit code {})",
+                    package_full_name, code
+                )))
+            }
+            crate::traits::UninstallerOutcome::Unobserved => {
+                Err(PlatformError::OperationFailed(format!(
+                    "Removing package '{}' did not finish in time",
+                    package_full_name
+                )))
             }
         }
-
-        Err(PlatformError::OperationFailed(format!(
-            "Failed to uninstall UWP package '{}'",
-            package_full_name
-        )))
     }
 
     fn get_locking_processes(&self, path: &Path) -> Result<Vec<RawRunningProcess>, PlatformError> {
         super::restart_manager::RestartManagerHelper::get_locking_processes(path)
+    }
+}
+
+#[cfg(test)]
+mod package_name_tests {
+    use super::is_valid_package_full_name;
+
+    #[test]
+    fn only_plain_package_full_names_are_accepted() {
+        assert!(is_valid_package_full_name(
+            "Microsoft.WindowsCalculator_11.2307.4.0_x64__8wekyb3d8bbwe"
+        ));
+        assert!(!is_valid_package_full_name(""));
+        assert!(!is_valid_package_full_name("NoUnderscore"));
+        assert!(!is_valid_package_full_name("a_b'; calc; '"));
+        // PowerShell also treats these typographic quotes as single quotes.
+        assert!(!is_valid_package_full_name("a_b\u{2018}; calc; \u{2019}"));
+        assert!(!is_valid_package_full_name("a_b\"x"));
+        assert!(!is_valid_package_full_name("a_b c"));
     }
 }
