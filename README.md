@@ -21,6 +21,8 @@
 
 <a href="https://www.producthunt.com/products/freemydisk"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/buttons/product-hunt-dark.svg" /><img src="docs/media/buttons/product-hunt-light.svg" alt="Follow FreeMyDisk on Product Hunt" height="40" /></picture></a>
 
+**[Website](https://freemydisk.xyz)** · [Documentation](https://freemydisk.xyz/docs) · [Disk cleanup guides](https://freemydisk.xyz/blog) · [Changelog](https://freemydisk.xyz/changelog)
+
 </div>
 
 ---
