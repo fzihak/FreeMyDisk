@@ -1317,26 +1317,22 @@ async fn scan_duplicate_files(
     res
 }
 
+/// Takes whole folder groups (with their selection) so the backend can check
+/// that each group keeps a copy and that removed folders match it in full.
 #[tauri::command]
-#[allow(non_snake_case)]
 async fn trash_duplicate_folders(
     app: AppHandle,
-    paths: Option<Vec<String>>,
-    folder_paths: Option<Vec<String>>,
-    folderPaths: Option<Vec<String>>,
+    groups: Vec<freemydisk_core::storage::duplicates::DuplicateFolderGroup>,
 ) -> Result<DisposalSummary, String> {
     let operation = begin_operation(&app, "disposal");
     let cancel = operation.token();
     let journal = get_journal(&app)?;
     let failed_trash = app.state::<FailedTrashRegistry>().inner().clone();
-    let effective_paths = paths.or(folder_paths).or(folderPaths).unwrap_or_default();
     let lock_dir = get_lock_dir(&app)?;
     let res = tauri::async_runtime::spawn_blocking(move || {
         let platform = get_platform();
-
-        let pbs: Vec<PathBuf> = effective_paths.into_iter().map(PathBuf::from).collect();
         DuplicateDetector::batch_trash_duplicate_folders(
-            &pbs, &platform, &journal, &lock_dir, &cancel,
+            &groups, &platform, &journal, &lock_dir, &cancel,
         )
         .map_err(ipc_error)
     })

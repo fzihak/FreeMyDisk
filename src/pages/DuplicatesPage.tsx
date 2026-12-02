@@ -397,21 +397,35 @@ export const DuplicatesPage: React.FC = () => {
 
   const handleTrashFolders = async (foldersToTrash?: string[]) => {
     if (!scanResult || !scanResult.folder_groups) return;
-    const paths = foldersToTrash || scanResult.folder_groups.flatMap((g) =>
-      g.directories.filter((d) => d.selected).map((d) => d.path)
-    );
-    if (paths.length === 0) return;
+    // Send whole groups: the backend keeps at least one copy per group and only
+    // removes folders whose full contents match a kept copy.
+    const groups = scanResult.folder_groups
+      .map((g) => ({
+        ...g,
+        directories: g.directories.map((d) => ({
+          ...d,
+          selected: foldersToTrash ? foldersToTrash.includes(d.path) : d.selected,
+        })),
+      }))
+      .filter((g) => g.directories.some((d) => d.selected));
+    if (groups.length === 0) return;
 
     setTrashing(true);
     try {
-      const summary = await invoke<DisposalSummary>("trash_duplicate_folders", {
-        folderPaths: paths,
-      });
+      const summary = await invoke<DisposalSummary>("trash_duplicate_folders", { groups });
       setDisposalSummary(summary);
-      toast.success(
-        "Folders Recycled",
-        `Safely moved ${summary.successful_items} duplicate folder(s) to Recycle Bin.`
-      );
+      if (summary.failed_items > 0) {
+        toast.warning(
+          t.cleanup.trashFailedTitle,
+          `${summary.failed_items} / ${summary.total_requested_items}`
+        );
+      }
+      if (summary.successful_items > 0) {
+        toast.success(
+          "Folders Recycled",
+          `${summary.successful_items} · ${describeDisposal(summary, t, formatBytes)}`
+        );
+      }
       handleScan();
     } catch (e) {
       console.error("Folder trash failed:", e);

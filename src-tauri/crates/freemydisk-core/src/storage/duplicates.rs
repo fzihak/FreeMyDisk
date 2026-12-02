@@ -609,42 +609,137 @@ impl DuplicateDetector {
         Ok(summary)
     }
 
-    /// Safely moves all selected duplicate directories to the OS Trash.
+    /// Moves the selected directories of each duplicate folder group to the Recycle Bin.
+    ///
+    /// A folder group is built from the duplicate files a folder holds, so two
+    /// folders can be grouped while one of them also holds files the other lacks.
+    /// Every selected folder is therefore compared in full with a copy that stays
+    /// (same relative paths, sizes and content hashes) right before it is removed,
+    /// and each group must keep at least one existing copy.
     pub fn batch_trash_duplicate_folders(
-        folder_paths: &[PathBuf],
+        groups: &[DuplicateFolderGroup],
         platform: &dyn PlatformFilesystem,
         journal: &CrashRecoveryJournal,
         lock_dir: &Path,
         cancel: &CancellationToken,
     ) -> Result<DisposalSummary, CoreError> {
         let mut items = Vec::new();
+        let mut rejected = Vec::new();
 
-        for dir in folder_paths {
-            if !dir.exists() || ProtectedPathRegistry::is_protected(dir) {
+        for group in groups {
+            let selected: Vec<&DuplicateFolderEntry> =
+                group.directories.iter().filter(|d| d.selected).collect();
+            if selected.is_empty() {
                 continue;
             }
+            let kept: Vec<&DuplicateFolderEntry> = group
+                .directories
+                .iter()
+                .filter(|d| !d.selected && d.path.is_dir())
+                .collect();
+            let Some(keeper) = kept.first() else {
+                for dir in &selected {
+                    rejected.push(reject(&dir.path, "At least one copy must be kept"));
+                }
+                continue;
+            };
+            let keeper_print = match folder_fingerprint(&keeper.path, cancel) {
+                Ok(print) => print,
+                Err(e) => {
+                    for dir in &selected {
+                        rejected.push(reject(&dir.path, &format!("Kept copy unreadable: {}", e)));
+                    }
+                    continue;
+                }
+            };
+            let kept_keys: Vec<String> = kept.iter().map(|k| path_key(&k.path)).collect();
 
-            let canon =
-                dunce::canonicalize(dir).unwrap_or_else(|_| dunce::simplified(dir).to_path_buf());
-
-            items.push(CleanupPlanItem {
-                original_path: dir.clone(),
-                canonical_path: canon,
-                size_bytes: 0,
-                is_dir: true,
-                matched_rules: vec!["duplicate_folder_finder".to_string()],
-                default_action: "trash".to_string(),
-                verified_rebuildable: false,
-                protect_subpaths: Vec::new(),
-                risk: "safe".to_string(),
-            });
+            for dir in selected {
+                if cancel.is_cancelled() {
+                    break;
+                }
+                let key = path_key(&dir.path);
+                let overlaps = kept_keys.iter().any(|k| {
+                    *k == key
+                        || k.starts_with(&format!("{}\\", key))
+                        || key.starts_with(&format!("{}\\", k))
+                });
+                if overlaps {
+                    rejected.push(reject(&dir.path, "Overlaps the copy that is kept"));
+                    continue;
+                }
+                if !dir.path.is_dir() || ProtectedPathRegistry::is_protected(&dir.path) {
+                    rejected.push(reject(&dir.path, "Folder cannot be removed"));
+                    continue;
+                }
+                match folder_fingerprint(&dir.path, cancel) {
+                    Ok(print) if print == keeper_print => {
+                        let size = print.values().map(|(size, _)| *size).sum();
+                        items.push(CleanupPlanItem {
+                            original_path: dir.path.clone(),
+                            canonical_path: dunce::canonicalize(&dir.path)
+                                .unwrap_or_else(|_| dunce::simplified(&dir.path).to_path_buf()),
+                            size_bytes: size,
+                            is_dir: true,
+                            matched_rules: vec!["duplicate_folder_finder".to_string()],
+                            default_action: "trash".to_string(),
+                            verified_rebuildable: false,
+                            protect_subpaths: Vec::new(),
+                            risk: "safe".to_string(),
+                        });
+                    }
+                    Ok(_) => rejected.push(reject(
+                        &dir.path,
+                        "Folder contents differ from the copy that is kept",
+                    )),
+                    Err(e) => rejected.push(reject(&dir.path, &e)),
+                }
+            }
         }
 
-        DisposalEngine::execute_plan(
+        let mut summary = DisposalEngine::execute_plan(
             &items, platform, journal, lock_dir, true, // Always OS Recycle Bin
             cancel,
-        )
+        )?;
+        summary.total_requested_items += rejected.len();
+        summary.failed_items += rejected.len();
+        summary.results.extend(rejected);
+        Ok(summary)
     }
+}
+
+/// Every file under `dir` by relative path (lower-cased, `\` separators) with
+/// its size and content hash. Folders holding links or reparse points are
+/// refused: their contents cannot be compared safely.
+fn folder_fingerprint(
+    dir: &Path,
+    cancel: &CancellationToken,
+) -> Result<std::collections::BTreeMap<String, (u64, String)>, String> {
+    let mut out = std::collections::BTreeMap::new();
+    for entry in walkdir::WalkDir::new(dir).min_depth(1).follow_links(false) {
+        if cancel.is_cancelled() {
+            return Err("Cancelled".to_string());
+        }
+        let entry = entry.map_err(|e| format!("Folder could not be read: {}", e))?;
+        if entry.path_is_symlink() || ProtectedPathRegistry::is_reparse_point(entry.path()) {
+            return Err("Folder contains a link and cannot be compared".to_string());
+        }
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let rel = entry
+            .path()
+            .strip_prefix(dir)
+            .map_err(|e| e.to_string())?
+            .to_string_lossy()
+            .replace('/', "\\")
+            .to_lowercase();
+        let size = entry.metadata().map_err(|e| e.to_string())?.len();
+        let hash = compute_full_hash(entry.path())
+            .map_err(|e| format!("File could not be read: {}", e))?;
+        out.insert(rel, (size, hash));
+    }
+    Ok(out)
 }
 
 /// Case-insensitive, separator-neutral key for comparing two spellings of a path.

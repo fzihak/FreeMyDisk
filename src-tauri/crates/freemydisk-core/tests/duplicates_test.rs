@@ -683,3 +683,90 @@ fn test_hardlinks_are_never_selected() {
     );
     check(&result.groups);
 }
+
+fn folder_entry(
+    path: &Path,
+    selected: bool,
+) -> freemydisk_core::storage::duplicates::DuplicateFolderEntry {
+    freemydisk_core::storage::duplicates::DuplicateFolderEntry {
+        path: path.to_path_buf(),
+        file_count: 1,
+        total_size_bytes: 4,
+        selected,
+    }
+}
+
+fn folder_group(
+    dirs: Vec<freemydisk_core::storage::duplicates::DuplicateFolderEntry>,
+) -> freemydisk_core::storage::duplicates::DuplicateFolderGroup {
+    freemydisk_core::storage::duplicates::DuplicateFolderGroup {
+        group_id: "g".to_string(),
+        folder_hash: "h".to_string(),
+        directories: dirs,
+        total_files: 1,
+        folder_size_bytes: 4,
+        potential_savings_bytes: 4,
+    }
+}
+
+#[test]
+fn test_trash_duplicate_folders_keeps_a_copy_and_unique_files() {
+    let dir = tempdir().unwrap();
+    let a = dir.path().join("a");
+    let b = dir.path().join("b");
+    let c = dir.path().join("c");
+    for d in [&a, &b, &c] {
+        fs::create_dir_all(d.join("sub")).unwrap();
+        fs::write(d.join("photo.jpg"), b"same").unwrap();
+        fs::write(d.join("sub").join("x.txt"), b"x").unwrap();
+    }
+    // c also holds a file the others lack, so it is not a full duplicate.
+    fs::write(c.join("thesis.docx"), b"unique").unwrap();
+
+    let journal = freemydisk_core::filesystem::journal::CrashRecoveryJournal::open(
+        &dir.path().join("journal.db"),
+    )
+    .unwrap();
+    let lock_dir = dir.path().join("locks");
+    let platform = MockHardlinkPlatform::new();
+    let cancel = CancellationToken::new();
+    let run = |g| {
+        DuplicateDetector::batch_trash_duplicate_folders(
+            &[g],
+            &platform,
+            &journal,
+            &lock_dir,
+            &cancel,
+        )
+        .unwrap()
+    };
+
+    // Every copy selected: nothing may be removed.
+    let s = run(folder_group(vec![
+        folder_entry(&a, true),
+        folder_entry(&b, true),
+    ]));
+    assert_eq!((s.successful_items, s.failed_items), (0, 2));
+
+    // A folder with extra files is not removed.
+    let s = run(folder_group(vec![
+        folder_entry(&a, false),
+        folder_entry(&c, true),
+    ]));
+    assert_eq!((s.successful_items, s.failed_items), (0, 1));
+
+    // A full duplicate is removed, and its size is reported.
+    let s = run(folder_group(vec![
+        folder_entry(&a, false),
+        folder_entry(&b, true),
+    ]));
+    assert_eq!((s.successful_items, s.failed_items), (1, 0));
+    assert_eq!(s.recycled_bytes, 5);
+
+    // A selected folder that contains the kept copy is refused.
+    let s = run(folder_group(vec![
+        folder_entry(&a.join("sub"), false),
+        folder_entry(&a, true),
+    ]));
+    assert_eq!((s.successful_items, s.failed_items), (0, 1));
+}
