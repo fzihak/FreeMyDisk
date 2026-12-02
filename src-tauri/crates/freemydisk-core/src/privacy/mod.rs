@@ -677,22 +677,32 @@ fn clean_firefox_places_history_safely(places_path: &Path) -> u64 {
     }
     let initial_size = places_path.metadata().map(|m| m.len()).unwrap_or(0);
 
-    if let Ok(conn) = rusqlite::Connection::open(places_path) {
-        // 1. Purge history visits, input history, annotations
-        let _ = conn.execute("DELETE FROM moz_historyvisits;", []);
-        let _ = conn.execute("DELETE FROM moz_inputhistory;", []);
-        let _ = conn.execute("DELETE FROM moz_annos;", []);
-
-        // 2. Delete history places that are NOT in user bookmarks!
-        let _ = conn.execute(
-            "DELETE FROM moz_places WHERE id NOT IN (SELECT fk FROM moz_bookmarks WHERE fk IS NOT NULL);",
-            [],
+    let Ok(conn) = rusqlite::Connection::open(places_path) else {
+        log::warn!("Could not open {}", places_path.display());
+        return 0;
+    };
+    // History visits, input history and annotations, then pages that are not
+    // bookmarked. All or nothing: a failed statement leaves history as it was.
+    let purge = conn.execute_batch(
+        "BEGIN;
+         DELETE FROM moz_historyvisits;
+         DELETE FROM moz_inputhistory;
+         DELETE FROM moz_annos;
+         DELETE FROM moz_places WHERE id NOT IN (SELECT fk FROM moz_bookmarks WHERE fk IS NOT NULL);
+         COMMIT;",
+    );
+    if let Err(e) = purge {
+        let _ = conn.execute_batch("ROLLBACK;");
+        log::warn!(
+            "Firefox history in {} was not cleaned: {}",
+            places_path.display(),
+            e
         );
-
-        // 3. Truncate WAL and vacuum database
-        let _ = conn.execute("PRAGMA wal_checkpoint(TRUNCATE);", []);
-        let _ = conn.execute("VACUUM;", []);
+        return 0;
     }
+    let _ = conn.execute("PRAGMA wal_checkpoint(TRUNCATE);", []);
+    let _ = conn.execute("VACUUM;", []);
+    drop(conn);
 
     // Also clean companion favicons.sqlite (icon cache of visited sites)
     let favicons = places_path.with_file_name("favicons.sqlite");
@@ -707,8 +717,11 @@ fn clean_firefox_places_history_safely(places_path: &Path) -> u64 {
         }
     }
 
-    let after_size = places_path.metadata().map(|m| m.len()).unwrap_or(0);
-    initial_size.saturating_sub(after_size).max(1024)
+    let after_size = places_path
+        .metadata()
+        .map(|m| m.len())
+        .unwrap_or(initial_size);
+    initial_size.saturating_sub(after_size)
 }
 
 fn calculate_path_metrics(path: &Path) -> (u64, u64) {

@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useI18nStore } from "@/i18n";
 import { toast } from "@/stores/toast-store";
+import { describeDisposal } from "@/utils/disposal";
 import { WinUIButton } from "@/components/winui/WinUIButton";
 import { Page, PageHeader, Card, StatCard, Badge, ProgressBar, FilterTabs, EmptyState, ActionBar } from "@/components/ui";
 import {
@@ -112,6 +113,8 @@ interface LeftoverCleanSummary {
   failed: string[];
   /** Folder with .reg exports of the removed registry keys. */
   registry_backup_dir?: string | null;
+  /** Bytes moved to the Recycle Bin. */
+  recycled_bytes?: number;
 }
 
 export interface UninstallResult {
@@ -241,7 +244,11 @@ export const ApplicationsPage: React.FC = () => {
     } else {
       toast.success(
         t.applications.cleanLeftovers,
-        `${formatBytes(summary.freed_bytes)} ${t.cleanup.reclaimedSpace}`
+        describeDisposal(
+          { total_freed_bytes: summary.freed_bytes, recycled_bytes: summary.recycled_bytes },
+          t,
+          formatBytes
+        )
       );
     }
     if (summary.removed_registry_keys > 0 && summary.registry_backup_dir) {

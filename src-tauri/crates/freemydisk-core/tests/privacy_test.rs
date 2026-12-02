@@ -156,10 +156,11 @@ fn test_firefox_places_bookmark_preservation() {
         .find(|i| i.category == PrivacyCategoryKind::History)
         .unwrap();
 
-    let reclaimed = service
+    // The reported size is the real change of places.sqlite, which a tiny test
+    // database may not show; the rows checked below prove the clean ran.
+    service
         .clean_privacy_items(&[history_item.id], &[])
         .unwrap();
-    assert!(reclaimed > 0);
 
     // Verify places.sqlite still exists on disk (NEVER trashed!)
     assert!(places_path.exists());

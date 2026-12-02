@@ -93,7 +93,10 @@ impl CondaCleaner {
             {
                 if let Ok(status) = child.wait() {
                     if status.success() {
-                        return Ok(scan_result.total_size_bytes);
+                        // `conda clean` removes only some of what the scan counted,
+                        // so report what actually left the cache folders.
+                        let after = Self::scan().total_size_bytes;
+                        return Ok(scan_result.total_size_bytes.saturating_sub(after));
                     }
                 }
             }

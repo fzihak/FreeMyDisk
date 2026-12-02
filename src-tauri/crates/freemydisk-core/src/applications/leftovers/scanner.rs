@@ -23,6 +23,9 @@ pub struct LeftoverCleanSummary {
     /// export restores its key.
     #[serde(default)]
     pub registry_backup_dir: Option<String>,
+    /// Bytes moved to the Recycle Bin (still on disk until it is emptied).
+    #[serde(default)]
+    pub recycled_bytes: u64,
 }
 
 pub struct LeftoverScanner;
@@ -200,6 +203,7 @@ impl LeftoverScanner {
             )
             .map_err(|e| e.to_string())?;
             summary.freed_bytes = disposal.total_freed_bytes;
+            summary.recycled_bytes = disposal.recycled_bytes;
             summary.removed_folders = disposal.successful_items;
             summary.failed.extend(
                 disposal
