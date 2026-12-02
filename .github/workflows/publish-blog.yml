@@ -44,3 +44,47 @@ jobs:
           fi
           curl --fail --silent --show-error -X POST "$HOOK" > /dev/null
           echo "Website rebuild started."
+
+  indexnow:
+    name: Notify search engines
+    needs: publish
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      SITE: https://freemydisk.xyz
+      # Public by design: search engines check it at $SITE/<key>.txt.
+      INDEXNOW_KEY: 53f744635782cfcc2deeb982b7eb400f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: List changed article URLs
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Same slug rule as the website: lowercase, runs of other characters become "-".
+          git diff --name-only --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- 'blog/*.md' 2>/dev/null \
+            | grep -v -E '/(_[^/]*|README[^/]*)\.md$' \
+            | sed -E 's#^blog/##; s#\.md$##' \
+            | tr 'A-Z' 'a-z' | sed -E 's#[^a-z0-9]+#-#g; s#^-|-$##g' \
+            | sed "s#^#$SITE/blog/#" > urls.txt || true
+          echo "$SITE/blog" >> urls.txt
+          cat urls.txt
+      - name: Wait for the website to deploy
+        run: |
+          # Wait until the first changed URL is live, up to 5 minutes.
+          url=$(head -n 1 urls.txt)
+          for i in $(seq 1 30); do
+            if curl --silent --fail --output /dev/null "$url"; then echo "Live: $url"; exit 0; fi
+            sleep 10
+          done
+          echo "::warning::$url is not live yet; notifying anyway."
+      - name: Submit to IndexNow
+        run: |
+          body=$(jq -n --arg key "$INDEXNOW_KEY" --arg site "$SITE" --rawfile urls urls.txt \
+            '{host: ($site | sub("^https://"; "")), key: $key, keyLocation: "\($site)/\($key).txt", urlList: ($urls | split("\n") | map(select(length > 0)))}')
+          status=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST "https://api.indexnow.org/indexnow" \
+            -H "Content-Type: application/json; charset=utf-8" --data "$body")
+          echo "IndexNow responded $status"
+          # 200 and 202 mean accepted. Anything else is reported but never fails the publish.
+          case "$status" in 200|202) ;; *) echo "::warning::IndexNow returned $status";; esac
