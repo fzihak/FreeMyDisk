@@ -174,3 +174,28 @@ fn test_windows_temp_exception_matches_whole_folder_names_only() {
         "a folder that only starts with Temp is still part of Windows"
     );
 }
+
+#[test]
+fn self_assets_are_found_in_any_spelling() {
+    let Some(dir) = freemydisk_core::shared::paths::app_data_dir() else {
+        return;
+    };
+    let journal = dir.join("journal.db");
+    let forward = journal.to_string_lossy().replace('\\', "/");
+    let verbatim = format!(r"\\?\{}", journal.to_string_lossy());
+    let dotted = dir.join("sub").join("..").join("journal.db");
+    for spelling in [
+        journal.clone(),
+        std::path::PathBuf::from(forward),
+        std::path::PathBuf::from(verbatim),
+        dotted,
+    ] {
+        assert!(
+            ProtectedPathRegistry::is_self_asset(&spelling),
+            "{} must be protected",
+            spelling.display()
+        );
+    }
+    // A folder that holds the app's data is protected too.
+    assert!(ProtectedPathRegistry::is_self_asset(dir.parent().unwrap()));
+}

@@ -314,9 +314,29 @@ impl ProtectedPathRegistry {
     }
 
     /// Returns true if the path points to an internal FreeMyDisk executable, database, lock, or staging directory.
+    ///
+    /// Every spelling of the path is checked: as given, canonical (links
+    /// resolved), with 8.3 short names expanded, with `..` removed and the final
+    /// path of an open handle, each with `/` and `\?\` normalised. So
+    /// `C:/Users/me/AppData/Roaming/app.freemydisk.desktop/journal.db` or a short
+    /// name cannot slip past.
     pub fn is_self_asset(path: &Path) -> bool {
-        let path_str = path.to_string_lossy().to_ascii_uppercase();
+        let mut forms = vec![
+            normalize_upper(&path.to_string_lossy()),
+            normalize_upper(&Self::normalize_lexical(path).to_string_lossy()),
+            normalize_upper(&Self::expand_8_3_short_path(path).to_string_lossy()),
+        ];
+        if let Ok(canonical) = dunce::canonicalize(path) {
+            forms.push(normalize_upper(&canonical.to_string_lossy()));
+        }
+        if let Some(final_path) = Self::get_final_canonical_path(path) {
+            forms.push(normalize_upper(&final_path.to_string_lossy()));
+        }
+        forms.iter().any(|f| Self::is_self_asset_form(f))
+    }
 
+    /// [`is_self_asset`](Self::is_self_asset) for one normalised, upper-case form.
+    fn is_self_asset_form(path_str: &str) -> bool {
         // 1. The app's own binaries and in-progress staging folders, wherever they are
         if path_str.ends_with("FREEMYDISK.EXE")
             || path_str.ends_with("FREEMYDISK-ELEVATED.EXE")
@@ -328,35 +348,33 @@ impl ProtectedPathRegistry {
             return true;
         }
 
+        // Inside `dir`, or a folder that contains it.
+        let touches = |dir: &Path| {
+            let dir = normalize_upper(&dir.to_string_lossy());
+            !dir.is_empty()
+                && (path_str == dir
+                    || path_str.starts_with(&format!(r"{}\", dir))
+                    || dir.starts_with(&format!(r"{}\", path_str)))
+        };
+
         // 2. Current running executable
         if let Ok(exe_path) = std::env::current_exe() {
-            let exe_upper = exe_path.to_string_lossy().to_ascii_uppercase();
-            if path_str == exe_upper {
+            if normalize_upper(&exe_path.to_string_lossy()) == path_str {
                 return true;
             }
         }
 
         // 3. The app's data folder (journal, locks, caches) and its log/crash folder
-        let own_dirs = crate::shared::paths::app_data_dir()
+        let own_dirs: Vec<PathBuf> = crate::shared::paths::app_data_dir()
             .into_iter()
-            .chain(std::env::var_os("LOCALAPPDATA").map(|v| PathBuf::from(v).join("FreeMyDisk")));
-        for dir in own_dirs {
-            let dir_upper = dir.to_string_lossy().to_ascii_uppercase();
-            if path_str == dir_upper || path_str.starts_with(&format!(r"{}\", dir_upper)) {
-                return true;
-            }
+            .chain(std::env::var_os("LOCALAPPDATA").map(|v| PathBuf::from(v).join("FreeMyDisk")))
+            .collect();
+        if own_dirs.iter().any(|d| touches(d)) {
+            return true;
         }
 
         // 4. Dynamic protected set
-        let dyn_set = DYNAMIC_PROTECTED_PATHS.read();
-        for protected in dyn_set.iter() {
-            let prot_upper = protected.to_string_lossy().to_ascii_uppercase();
-            if path_str == prot_upper || path_str.starts_with(&format!(r"{}\", prot_upper)) {
-                return true;
-            }
-        }
-
-        false
+        DYNAMIC_PROTECTED_PATHS.read().iter().any(|p| touches(p))
     }
 
     /// Detects whether a path is an NTFS reparse point (junction, symlink, or cloud sync stub)
