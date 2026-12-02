@@ -2242,10 +2242,13 @@ async fn scan_ai_models() -> Result<Vec<AiModelInfo>, String> {
 }
 
 #[tauri::command]
-async fn clean_ai_model(path: String) -> Result<u64, String> {
+async fn clean_ai_model(app: AppHandle, path: String) -> Result<u64, String> {
+    let _operation = begin_operation(&app, "disposal");
+    let journal = get_journal(&app)?;
+    let lock_dir = get_lock_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let platform = get_platform();
-        AiModelAnalyzer::clean_model(&path, &platform).map_err(ipc_error)
+        AiModelAnalyzer::clean_model(&path, &platform, &journal, &lock_dir).map_err(ipc_error)
     })
     .await
     .map_err(ipc_error)?

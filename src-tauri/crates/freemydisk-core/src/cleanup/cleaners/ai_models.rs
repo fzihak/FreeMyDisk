@@ -420,9 +420,14 @@ impl AiModelAnalyzer {
 
     /// Safely cleans an AI model or session cache by sending it to Recycle Bin.
     /// Invariant: Trash-First default. Never permanently deletes without explicit override.
+    /// Moves a model or cache to the Recycle Bin through the disposal engine, so
+    /// it gets the same protected-path checks, crash journal and cross-process
+    /// lock as every other cleanup. Returns the bytes moved.
     pub fn clean_model(
         path_str: &str,
         platform: &dyn PlatformFilesystem,
+        journal: &crate::filesystem::journal::CrashRecoveryJournal,
+        lock_dir: &Path,
     ) -> Result<u64, CoreError> {
         let path = Path::new(path_str);
         if !path.exists() {
@@ -437,15 +442,34 @@ impl AiModelAnalyzer {
             )));
         }
 
-        let size_freed = if path.is_file() {
-            path.metadata().map(|m| m.len()).unwrap_or(0)
-        } else {
-            Self::calculate_dir_size(path)
+        let item = crate::cleanup::plan::CleanupPlanItem {
+            original_path: path.to_path_buf(),
+            canonical_path: crate::shared::paths::normalize_path(path),
+            size_bytes: crate::cleanup::disposal::measure_size(path),
+            is_dir: path.is_dir(),
+            matched_rules: vec!["ai_models".to_string()],
+            default_action: "trash".to_string(),
+            verified_rebuildable: false,
+            protect_subpaths: Vec::new(),
+            risk: "caution".to_string(),
         };
-
-        platform.trash_path(path).map_err(CoreError::Platform)?;
-
-        Ok(size_freed)
+        let summary = crate::cleanup::disposal::DisposalEngine::execute_plan(
+            &[item],
+            platform,
+            journal,
+            lock_dir,
+            true, // always the Recycle Bin
+            &crate::shared::progress::CancellationToken::new(),
+        )?;
+        match summary.results.into_iter().next() {
+            Some(r) if r.success => Ok(r.bytes_freed),
+            Some(r) => {
+                Err(CoreError::Validation(r.error.unwrap_or_else(|| {
+                    "The model could not be removed".to_string()
+                })))
+            }
+            None => Ok(0),
+        }
     }
 
     /// Folders the scanner reports from. Model stores only allow entries inside them;

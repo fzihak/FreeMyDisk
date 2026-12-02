@@ -102,13 +102,24 @@ fn test_ai_model_clean_mock() {
     // clean_model only accepts paths inside the configured model store.
     std::env::set_var("OLLAMA_MODELS", &models_root);
     let mock_fs = MockFilesystem::new();
-    let freed = AiModelAnalyzer::clean_model(model_file.to_str().unwrap(), &mock_fs).unwrap();
+    let journal =
+        freemydisk_core::filesystem::journal::CrashRecoveryJournal::open(&dir.path().join("j.db"))
+            .unwrap();
+    let lock_dir = dir.path().join("locks");
+    let freed =
+        AiModelAnalyzer::clean_model(model_file.to_str().unwrap(), &mock_fs, &journal, &lock_dir)
+            .unwrap();
     assert_eq!(freed, 1024 * 1024);
     assert_eq!(mock_fs.trashed.lock().unwrap().len(), 1);
 
     let outside = dir.path().join("outside.bin");
     fs::write(&outside, b"x").unwrap();
-    assert!(AiModelAnalyzer::clean_model(outside.to_str().unwrap(), &mock_fs).is_err());
+    assert!(
+        AiModelAnalyzer::clean_model(outside.to_str().unwrap(), &mock_fs, &journal, &lock_dir)
+            .is_err()
+    );
+    // The removal went through the journal like every other cleanup.
+    assert!(!journal.list_recent_history(10).unwrap().is_empty());
 }
 
 #[test]
