@@ -192,3 +192,35 @@ fn test_firefox_places_bookmark_preservation() {
         .unwrap();
     assert_eq!(visits_count, 0);
 }
+
+#[test]
+fn cookie_whitelist_keeps_only_whitelisted_hosts() {
+    use freemydisk_core::privacy::delete_cookies_except;
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    conn.execute("CREATE TABLE cookies (host_key TEXT)", [])
+        .unwrap();
+    for host in [
+        "example.com",
+        ".example.com",
+        "www.example.com",
+        "badexample.com",
+        "tracker.net",
+        "a_b.org",
+    ] {
+        conn.execute("INSERT INTO cookies VALUES (?1)", [host])
+            .unwrap();
+    }
+    // An entry with SQL in it is ignored, not run.
+    let whitelist = vec![".Example.com".to_string(), "x' OR '1'='1".to_string()];
+    let deleted = delete_cookies_except(&conn, "cookies", "host_key", &whitelist).unwrap();
+    assert_eq!(deleted, 3);
+    let mut left: Vec<String> = conn
+        .prepare("SELECT host_key FROM cookies")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    left.sort();
+    assert_eq!(left, vec![".example.com", "example.com", "www.example.com"]);
+}

@@ -583,8 +583,6 @@ impl PrivacyService {
 
     fn clean_cookies_with_whitelist(&self, paths: &[String], whitelist: &[String]) -> u64 {
         let mut reclaimed = 0u64;
-        let white_set: HashSet<String> = whitelist.iter().map(|d| d.to_lowercase()).collect();
-
         for p_str in paths {
             let path = Path::new(p_str);
             if !path.exists() {
@@ -609,27 +607,11 @@ impl PrivacyService {
                     });
 
                 if let Some((table, col)) = table_info {
-                    let mut where_clauses = Vec::new();
-                    for domain in &white_set {
-                        let clean_domain = domain.trim_start_matches('.').replace('\'', "''");
-                        where_clauses.push(format!(
-                            "({} NOT LIKE '%{}' AND {} != '{}')",
-                            col, clean_domain, col, clean_domain
-                        ));
-                    }
-
-                    if !where_clauses.is_empty() {
-                        let query = format!(
-                            "DELETE FROM {} WHERE {}",
-                            table,
-                            where_clauses.join(" AND ")
-                        );
-                        if let Ok(affected) = conn.execute(&query, []) {
-                            if affected > 0 {
-                                let _ = conn.execute("PRAGMA wal_checkpoint(TRUNCATE);", []);
-                                let _ = conn.execute("VACUUM;", []);
-                                reclaimed += affected as u64 * 128; // approximate bytes
-                            }
+                    if let Ok(affected) = delete_cookies_except(&conn, &table, &col, whitelist) {
+                        if affected > 0 {
+                            let _ = conn.execute("PRAGMA wal_checkpoint(TRUNCATE);", []);
+                            let _ = conn.execute("VACUUM;", []);
+                            reclaimed += affected as u64 * 128; // approximate bytes
                         }
                     }
                 }
@@ -638,6 +620,54 @@ impl PrivacyService {
 
         reclaimed
     }
+}
+
+/// Lower-case domain from a whitelist entry, without a leading dot, or `None`
+/// when it holds anything but letters, digits, dots and hyphens.
+fn clean_whitelist_domain(entry: &str) -> Option<String> {
+    let domain = entry.trim().trim_start_matches('.').to_ascii_lowercase();
+    let valid = !domain.is_empty()
+        && domain
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+    valid.then_some(domain)
+}
+
+/// Deletes the cookies in `table` whose host (`col`) is not a whitelisted
+/// domain or one of its subdomains. `example.com` keeps `example.com`,
+/// `.example.com` and `www.example.com`, but not `badexample.com`. Values are
+/// bound as parameters; `table` and `col` come from a fixed list.
+pub fn delete_cookies_except(
+    conn: &rusqlite::Connection,
+    table: &str,
+    col: &str,
+    whitelist: &[String],
+) -> rusqlite::Result<usize> {
+    debug_assert!(matches!(
+        (table, col),
+        ("cookies", "host_key") | ("moz_cookies", "host")
+    ));
+    let domains: Vec<String> = whitelist
+        .iter()
+        .filter_map(|d| clean_whitelist_domain(d))
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    if domains.is_empty() {
+        return Ok(0);
+    }
+    let mut clauses = Vec::new();
+    let mut values: Vec<String> = Vec::new();
+    // Domains hold only letters, digits, dots and hyphens, so none of them is a
+    // LIKE wildcard; the dot before the domain keeps `badexample.com` out.
+    for domain in &domains {
+        clauses.push(format!("({c} = ? OR {c} = ? OR {c} LIKE ?)", c = col));
+        values.push(domain.clone());
+        values.push(format!(".{}", domain));
+        values.push(format!("%.{}", domain));
+    }
+    let query = format!("DELETE FROM {} WHERE NOT ({})", table, clauses.join(" OR "));
+    conn.execute(&query, rusqlite::params_from_iter(values.iter()))
 }
 
 /// Safely cleans Firefox / Gecko places.sqlite history without ever deleting user bookmarks.
