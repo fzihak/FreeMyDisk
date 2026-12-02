@@ -2,6 +2,7 @@
 title: "How to free up disk space on your Windows laptop or PC"
 description: "The complete, no-nonsense guide: where your gigabytes really went, what's safe to delete, what you should never touch, and the commands that reclaim the most space on Windows 10 and 11."
 date: 2026-11-27
+updated: 2026-12-02
 author: "FreeMyDisk Team"
 tags: ["guide", "windows", "storage"]
 featured: true
@@ -10,6 +11,8 @@ featured: true
 Your drive didn't fill up because of one big mistake. It filled up because of thousands of small, reasonable decisions made by the apps you use: a browser keeping yesterday's images, Windows keeping old update files "just in case", a game launcher caching shaders, a developer tool keeping every package version it ever downloaded.
 
 Most of that data can be rebuilt automatically, so removing it costs you nothing. Some of it absolutely cannot. This guide walks through both — from the five-minute wins to the deep, technical cleanups — and tells you exactly what each step does, so you never have to delete something you don't understand.
+
+> **The short answer** Look before you delete: Settings → System → Storage shows which kind of data is largest. Then empty the Recycle Bin, remove **Temporary files** in Settings or Disk Cleanup, clear your browser and app caches, and uninstall apps and games you don't use. Those steps are safe and usually free the most space. Never delete files in `C:\Windows` or `Program Files` by hand.
 
 > **Before you start** Make sure your important files are backed up. None of the steps below touch your documents, photos or projects, but a full drive is also a good moment to check that your backup actually works.
 
