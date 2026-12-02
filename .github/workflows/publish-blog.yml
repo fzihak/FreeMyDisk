@@ -62,11 +62,11 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          # Same slug rule as the website: lowercase, runs of other characters become "-".
-          git diff --name-only --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- 'blog/*.md' 2>/dev/null \
+          # Same slug rule as the website (github-slugger): lowercase, drop punctuation, spaces become "-".
+          git diff --name-only --no-renames --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- 'blog/*.md' 2>/dev/null \
             | grep -v -E '/(_[^/]*|README[^/]*)\.md$' \
             | sed -E 's#^blog/##; s#\.md$##' \
-            | tr 'A-Z' 'a-z' | sed -E 's#[^a-z0-9]+#-#g; s#^-|-$##g' \
+            | tr 'A-Z' 'a-z' | sed -E 's#[^a-z0-9 _-]##g; s# #-#g' \
             | sed "s#^#$SITE/blog/#" > urls.txt || true
           echo "$SITE/blog" >> urls.txt
           cat urls.txt

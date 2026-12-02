@@ -39,6 +39,12 @@ for (const file of files) {
   const body = text.slice(m[0].length).replace(/^(```|~~~)[\s\S]*?^\1/gm, "");
   if (/^#\s/m.test(body)) fail("do not use a level-1 `#` heading; the title is the page heading");
 
+  // The website builds URLs with github-slugger, which drops dots and other
+  // punctuation instead of turning them into hyphens: "Windows.old" becomes
+  // "windowsold". Ask for a space instead, so the URL stays readable.
+  const base = file.split("/").pop().replace(/\.md$/, "");
+  if (/[^A-Za-z0-9 ,'-]/.test(base)) fail("use only letters, digits, spaces, commas and hyphens in the file name; for example write \"Windows old\", not \"Windows.old\", so the URL stays readable");
+
   const slug = file.replace(/\.md$/, "").toLowerCase().replace(/[^a-z0-9/]+/g, "-").replace(/^-|-$/g, "");
   if (slugs.has(slug)) fail(`same URL as ${slugs.get(slug)}`);
   slugs.set(slug, file);
