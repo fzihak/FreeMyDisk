@@ -312,7 +312,7 @@ fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> Elevate
                 },
                 Ok(out) => ElevatedResponse {
                     success: false,
-                    message: String::from_utf8_lossy(&out.stderr).to_string(),
+                    message: failure_text(&out, "sfc /scannow failed"),
                 },
                 Err(e) => ElevatedResponse {
                     success: false,
@@ -322,24 +322,11 @@ fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> Elevate
         }
 
         "system_integrity_repair" => {
-            let _ = hidden_cmd("dism")
+            let dism = hidden_cmd("dism")
                 .args(["/Online", "/Cleanup-Image", "/RestoreHealth"])
                 .output();
             let sfc = hidden_cmd("sfc").args(["/scannow"]).output();
-            match sfc {
-                Ok(out) if out.status.success() => ElevatedResponse {
-                    success: true,
-                    message: "System integrity repair completed (DISM health restored & SFC scan verified).".to_string(),
-                },
-                Ok(out) => ElevatedResponse {
-                    success: true,
-                    message: format!("DISM repair finished. SFC output: {}", String::from_utf8_lossy(&out.stdout).trim()),
-                },
-                Err(e) => ElevatedResponse {
-                    success: false,
-                    message: format!("Failed to execute system integrity scan: {}", e),
-                },
-            }
+            integrity_repair_response(&dism, &sfc)
         }
 
         "print_queue_purge" => {
@@ -393,17 +380,10 @@ fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> Elevate
                     message: "Windows Time Service resynchronized system clock with NTP servers."
                         .to_string(),
                 },
-                Ok(o) => {
-                    let msg = String::from_utf8_lossy(&o.stdout);
-                    ElevatedResponse {
-                        success: true,
-                        message: if msg.trim().is_empty() {
-                            "Time sync completed.".to_string()
-                        } else {
-                            msg.trim().to_string()
-                        },
-                    }
-                }
+                Ok(o) => ElevatedResponse {
+                    success: false,
+                    message: failure_text(&o, "w32tm /resync failed"),
+                },
                 Err(e) => ElevatedResponse {
                     success: false,
                     message: format!("Failed to execute w32tm: {}", e),
@@ -740,6 +720,73 @@ fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> Elevate
     }
 }
 
+/// Text of console output. Some tools (sfc) write UTF-16LE when redirected.
+fn console_text(bytes: &[u8]) -> String {
+    let zeros = bytes.iter().skip(1).step_by(2).filter(|b| **b == 0).count();
+    let text = if bytes.len() >= 4 && zeros * 2 >= bytes.len() / 2 {
+        let words: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&words)
+    } else {
+        String::from_utf8_lossy(bytes).to_string()
+    };
+    text.replace('\0', "")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Message for a command that exited with failure: its output, or `fallback`
+/// with the exit code when it printed nothing.
+fn failure_text(out: &std::process::Output, fallback: &str) -> String {
+    let err = console_text(&out.stderr);
+    let text = if err.is_empty() {
+        console_text(&out.stdout)
+    } else {
+        err
+    };
+    if text.is_empty() {
+        format!("{} (exit code {:?}).", fallback, out.status.code())
+    } else {
+        text
+    }
+}
+
+/// Result of DISM /RestoreHealth followed by sfc /scannow. Both must succeed;
+/// a failure of either is reported with its output.
+fn integrity_repair_response(
+    dism: &io::Result<std::process::Output>,
+    sfc: &io::Result<std::process::Output>,
+) -> ElevatedResponse {
+    let dism_err = match dism {
+        Ok(o) if o.status.success() => None,
+        Ok(o) => Some(format!(
+            "DISM: {}",
+            failure_text(o, "DISM /RestoreHealth failed")
+        )),
+        Err(e) => Some(format!("DISM could not run: {}", e)),
+    };
+    let sfc_err = match sfc {
+        Ok(o) if o.status.success() => None,
+        Ok(o) => Some(format!("SFC: {}", failure_text(o, "sfc /scannow failed"))),
+        Err(e) => Some(format!("SFC could not run: {}", e)),
+    };
+    match (dism_err, sfc_err) {
+        (None, None) => ElevatedResponse {
+            success: true,
+            message:
+                "System integrity repair completed (DISM health restored & SFC scan verified)."
+                    .to_string(),
+        },
+        (d, s) => ElevatedResponse {
+            success: false,
+            message: [d, s].into_iter().flatten().collect::<Vec<_>>().join(" "),
+        },
+    }
+}
+
 fn decode_hex(hex: &str) -> Result<Vec<u8>, String> {
     if hex.len() % 2 != 0 || !hex.is_ascii() {
         return Err("malformed hex".to_string());
@@ -914,5 +961,40 @@ mod cleanup_outcome_tests {
         let _ = std::fs::remove_dir(&dir);
         assert!(!cleanup_response(Ok((0, 3)), "x").success);
         assert!(cleanup_response(Ok((2, 3)), "x").success);
+    }
+}
+
+#[cfg(test)]
+mod repair_outcome_tests {
+    use super::{console_text, integrity_repair_response};
+    use std::process::Command;
+
+    fn exit_with(code: i32) -> std::io::Result<std::process::Output> {
+        #[cfg(windows)]
+        let out = Command::new("cmd")
+            .args(["/C", &format!("exit {}", code)])
+            .output();
+        #[cfg(not(windows))]
+        let out = Command::new("sh")
+            .args(["-c", &format!("exit {}", code)])
+            .output();
+        out
+    }
+
+    #[test]
+    fn a_failed_step_is_a_failure() {
+        assert!(integrity_repair_response(&exit_with(0), &exit_with(0)).success);
+        assert!(!integrity_repair_response(&exit_with(0), &exit_with(1)).success);
+        assert!(!integrity_repair_response(&exit_with(87), &exit_with(0)).success);
+    }
+
+    #[test]
+    fn utf16_console_output_is_decoded() {
+        let bytes: Vec<u8> = "Windows Resource Protection"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(console_text(&bytes), "Windows Resource Protection");
+        assert_eq!(console_text(b"plain  text\r\n"), "plain text");
     }
 }
