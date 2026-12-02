@@ -101,11 +101,8 @@ impl ProjectArtifactScanner {
                 continue;
             }
             let is_dir = path.is_dir();
-            let size = if is_dir {
-                0
-            } else {
-                path.metadata().map(|m| m.len()).unwrap_or(0)
-            };
+            // Measured, so the result reports what actually went to the Recycle Bin.
+            let size = crate::cleanup::disposal::measure_size(path);
             let canon =
                 dunce::canonicalize(path).unwrap_or_else(|_| dunce::simplified(path).to_path_buf());
             items.push(crate::cleanup::plan::CleanupPlanItem {

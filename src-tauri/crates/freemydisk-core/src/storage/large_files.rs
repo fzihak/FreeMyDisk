@@ -185,14 +185,15 @@ impl LargeFilesScanner {
         let items: Vec<CleanupPlanItem> = paths
             .iter()
             .map(|path| {
-                let size = path.metadata().map(|m| m.len()).unwrap_or(0);
+                let is_dir = path.is_dir();
+                let size = crate::cleanup::disposal::measure_size(path);
                 let canon = dunce::canonicalize(path)
                     .unwrap_or_else(|_| dunce::simplified(path).to_path_buf());
                 CleanupPlanItem {
                     original_path: path.to_path_buf(),
                     canonical_path: canon,
                     size_bytes: size,
-                    is_dir: false,
+                    is_dir,
                     matched_rules: vec!["large_files".to_string()],
                     default_action: "trash".to_string(),
                     verified_rebuildable: false,

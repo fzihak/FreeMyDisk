@@ -180,6 +180,73 @@ impl LeftoverScanRegistry {
     }
 }
 
+/// Paths one kind of scan returned in this session. Commands that remove files
+/// found by that scan only accept these, so the webview cannot ask for an
+/// arbitrary path to be removed (and, if trashing it fails, deleted for good).
+#[derive(Default, Clone)]
+pub struct ScannedPathSet(Arc<Mutex<HashSet<String>>>);
+
+impl ScannedPathSet {
+    fn key(path: &Path) -> String {
+        freemydisk_core::shared::paths::normalize_path(path)
+            .to_string_lossy()
+            .to_lowercase()
+    }
+
+    fn record<'a>(&self, paths: impl Iterator<Item = &'a Path>) {
+        let mut set = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        set.extend(paths.map(Self::key));
+    }
+
+    /// Splits requested paths into those a scan returned and the rest.
+    fn partition(&self, requested: Vec<String>) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        let set = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        requested
+            .into_iter()
+            .map(PathBuf::from)
+            .partition(|p| set.contains(&Self::key(p)))
+    }
+
+    /// Drops paths that were removed, so they cannot be requested again.
+    fn forget_removed<'a>(&self, results: impl Iterator<Item = &'a DisposalItemResult>) {
+        let mut set = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for r in results.filter(|r| r.success) {
+            set.remove(&Self::key(&r.path));
+        }
+    }
+}
+
+/// Files returned by large-file scans.
+#[derive(Default, Clone)]
+pub struct LargeFileScanRegistry(ScannedPathSet);
+
+/// Folders returned by project-artifact scans.
+#[derive(Default, Clone)]
+pub struct ArtifactScanRegistry(ScannedPathSet);
+
+const NOT_IN_SCAN: &str = "Not found by the last scan. Scan again before removing it.";
+
+/// Adds a "rejected" result for each path that no scan returned.
+fn add_unscanned(summary: &mut DisposalSummary, unknown: Vec<PathBuf>) {
+    if !unknown.is_empty() {
+        log::warn!(
+            "Rejected {} path(s) that were not produced by a scan",
+            unknown.len()
+        );
+    }
+    summary.total_requested_items += unknown.len();
+    summary.failed_items += unknown.len();
+    summary
+        .results
+        .extend(unknown.into_iter().map(|path| DisposalItemResult {
+            path,
+            success: false,
+            bytes_freed: 0,
+            route_used: "rejected".to_string(),
+            error: Some(NOT_IN_SCAN.to_string()),
+        }));
+}
+
 /// Paths whose move to the Recycle Bin failed during this session.
 /// Permanent deletion is only accepted for these paths, so the webview cannot
 /// request permanent deletion of an arbitrary location.
@@ -1147,6 +1214,9 @@ async fn scan_large_files(
     .map_err(ipc_error)?;
 
     if let Ok(ref result) = res {
+        app.state::<LargeFileScanRegistry>()
+            .0
+            .record(result.files.iter().map(|f| f.path.as_path()));
         let _ = app.emit(
             "scan-progress",
             AppScanProgress {
@@ -1170,16 +1240,21 @@ async fn trash_large_file(app: AppHandle, path: String) -> Result<DisposalItemRe
     let _operation = begin_operation(&app, "disposal");
     let journal = get_journal(&app)?;
     let failed_trash = app.state::<FailedTrashRegistry>().inner().clone();
+    let scanned = app.state::<LargeFileScanRegistry>().inner().clone();
+    let (known, _) = scanned.0.partition(vec![path]);
+    let Some(pb) = known.into_iter().next() else {
+        return Err(NOT_IN_SCAN.to_string());
+    };
     let lock_dir = get_lock_dir(&app)?;
     let res = tauri::async_runtime::spawn_blocking(move || {
         let platform = get_platform();
-        let pb = PathBuf::from(path);
         LargeFilesScanner::trash_large_file(&pb, &platform, &journal, &lock_dir).map_err(ipc_error)
     })
     .await
     .map_err(ipc_error)?;
     if let Ok(ref r) = res {
         failed_trash.record_item(r);
+        scanned.0.forget_removed(std::iter::once(r));
     }
     res
 }
@@ -1196,10 +1271,11 @@ async fn trash_large_files(
     let journal = get_journal(&app)?;
     let failed_trash = app.state::<FailedTrashRegistry>().inner().clone();
     let effective_paths = paths.or(file_paths).or(filePaths).unwrap_or_default();
+    let scanned = app.state::<LargeFileScanRegistry>().inner().clone();
+    let (pbs, unknown) = scanned.0.partition(effective_paths);
     let lock_dir = get_lock_dir(&app)?;
     let res = tauri::async_runtime::spawn_blocking(move || {
         let platform = get_platform();
-        let pbs: Vec<PathBuf> = effective_paths.into_iter().map(PathBuf::from).collect();
         let app_clone = app.clone();
         LargeFilesScanner::trash_large_files_with_progress(
             &pbs,
@@ -1230,8 +1306,11 @@ async fn trash_large_files(
     })
     .await
     .map_err(ipc_error)?;
-    if let Ok(ref r) = res {
+    let mut res = res;
+    if let Ok(ref mut r) = res {
         failed_trash.record_summary(r);
+        scanned.0.forget_removed(r.results.iter());
+        add_unscanned(r, unknown);
     }
     res
 }
@@ -1389,6 +1468,12 @@ async fn scan_project_artifacts(
     .map_err(ipc_error)?;
 
     if let Ok(ref result) = res {
+        app.state::<ArtifactScanRegistry>().0.record(
+            result
+                .projects
+                .iter()
+                .flat_map(|p| p.artifacts.iter().map(|a| a.path.as_path())),
+        );
         let _ = app.emit(
             "scan-progress",
             AppScanProgress {
@@ -1419,12 +1504,12 @@ async fn clean_project_artifacts(
     let journal = get_journal(&app)?;
     let failed_trash = app.state::<FailedTrashRegistry>().inner().clone();
     let paths = artifact_paths.or(artifactPaths).unwrap_or_default();
+    let scanned = app.state::<ArtifactScanRegistry>().inner().clone();
+    let (path_bufs, unknown) = scanned.0.partition(paths);
     let lock_dir = get_lock_dir(&app)?;
 
     let res = tauri::async_runtime::spawn_blocking(move || {
         let platform = get_platform();
-
-        let path_bufs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
         freemydisk_core::cleanup::project_artifacts::ProjectArtifactScanner::clean_artifacts(
             &path_bufs, &platform, &journal, &lock_dir, &cancel,
         )
@@ -1432,8 +1517,11 @@ async fn clean_project_artifacts(
     })
     .await
     .map_err(ipc_error)?;
-    if let Ok(ref r) = res {
+    let mut res = res;
+    if let Ok(ref mut r) = res {
         failed_trash.record_summary(r);
+        scanned.0.forget_removed(r.results.iter());
+        add_unscanned(r, unknown);
     }
     res
 }
@@ -2353,6 +2441,8 @@ pub fn run() {
         .manage(RuleScanCache::default())
         .manage(FailedTrashRegistry::default())
         .manage(LeftoverScanRegistry::default())
+        .manage(LargeFileScanRegistry::default())
+        .manage(ArtifactScanRegistry::default())
         .invoke_handler(tauri::generate_handler![
             trim_process_memory,
             get_virtualization_overview,
@@ -2423,4 +2513,61 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running FreeMyDisk application");
+}
+
+#[cfg(test)]
+mod scanned_path_tests {
+    use super::{add_unscanned, DisposalItemResult, DisposalSummary, ScannedPathSet};
+    use std::path::Path;
+
+    #[test]
+    fn only_scanned_paths_are_accepted_and_removed_ones_are_forgotten() {
+        let dir = std::env::temp_dir().join(format!("fmd_scanned_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let found = dir.join("big.iso");
+        std::fs::write(&found, b"x").unwrap();
+
+        let set = ScannedPathSet::default();
+        set.record(std::iter::once(found.as_path()));
+
+        // Same file, different spelling: accepted. Anything else: rejected.
+        let other_spelling = found.to_string_lossy().to_uppercase();
+        let (known, unknown) = set.partition(vec![
+            other_spelling,
+            r"C:\Users\Someone\Documents\thesis.docx".to_string(),
+        ]);
+        assert_eq!(known.len(), 1);
+        assert_eq!(unknown.len(), 1);
+
+        let removed = DisposalItemResult {
+            path: found.clone(),
+            success: true,
+            bytes_freed: 1,
+            route_used: "trash".to_string(),
+            error: None,
+        };
+        set.forget_removed(std::iter::once(&removed));
+        let (known, _) = set.partition(vec![found.to_string_lossy().to_string()]);
+        assert!(known.is_empty());
+
+        let mut summary = DisposalSummary {
+            session_id: String::new(),
+            total_requested_items: 0,
+            successful_items: 0,
+            failed_items: 0,
+            skipped_items: 0,
+            total_freed_bytes: 0,
+            recycled_bytes: 0,
+            results: Vec::new(),
+            failed_trash_paths: Vec::new(),
+        };
+        add_unscanned(&mut summary, unknown);
+        assert_eq!(
+            (summary.failed_items, summary.total_requested_items),
+            (1, 1)
+        );
+        assert_eq!(summary.results[0].route_used, "rejected");
+
+        let _ = std::fs::remove_dir_all(Path::new(&dir));
+    }
 }
