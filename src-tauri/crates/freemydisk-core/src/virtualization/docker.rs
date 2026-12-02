@@ -142,9 +142,29 @@ impl DockerManager {
         }
     }
 
+    /// Docker CLI arguments for a prune target, or `None` for an unknown target.
+    /// Only "all" runs `docker system prune`; an unexpected value never falls
+    /// back to the broadest prune.
+    pub fn prune_args(target: &str) -> Option<&'static [&'static str]> {
+        match target {
+            "build_cache" => Some(&["builder", "prune", "-f"]),
+            "images" => Some(&["image", "prune", "-f"]),
+            "containers" => Some(&["container", "prune", "-f"]),
+            "volumes" => Some(&["volume", "prune", "-f"]),
+            "all" => Some(&["system", "prune", "-f"]),
+            _ => None,
+        }
+    }
+
     /// Executes safe Docker pruning for the requested target
     /// Target types: "build_cache", "images", "containers", "volumes", "all"
     pub fn prune(target: &str) -> Result<u64, CoreError> {
+        if Self::prune_args(target).is_none() {
+            return Err(CoreError::Validation(format!(
+                "Unknown Docker prune target: {}",
+                target
+            )));
+        }
         #[cfg(not(target_os = "windows"))]
         let _ = target;
         #[cfg(target_os = "windows")]
@@ -168,13 +188,9 @@ impl DockerManager {
             CoreError::Virtualization("Docker CLI not found on system".to_string())
         })?;
 
-        let args: &[&str] = match target {
-            "build_cache" => &["builder", "prune", "-f"],
-            "images" => &["image", "prune", "-f"],
-            "containers" => &["container", "prune", "-f"],
-            "volumes" => &["volume", "prune", "-f"],
-            _ => &["system", "prune", "-f"],
-        };
+        let args = Self::prune_args(target).ok_or_else(|| {
+            CoreError::Validation(format!("Unknown Docker prune target: {}", target))
+        })?;
 
         let output = std::process::Command::new(&binary)
             .args(args)

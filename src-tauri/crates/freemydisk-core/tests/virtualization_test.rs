@@ -69,3 +69,19 @@ fn test_wsl_compaction_validation_guards() {
     let err_msg = res_fake.unwrap_err().to_string();
     assert!(err_msg.contains("not found"));
 }
+
+#[test]
+fn docker_prune_rejects_unknown_targets() {
+    // A typo must never fall back to `docker system prune`.
+    assert!(DockerManager::prune_args("imagez").is_none());
+    assert!(DockerManager::prune_args("").is_none());
+    assert!(DockerManager::prune("imagez").is_err());
+    assert_eq!(
+        DockerManager::prune_args("all"),
+        Some(&["system", "prune", "-f"][..])
+    );
+    assert_eq!(
+        DockerManager::prune_args("volumes"),
+        Some(&["volume", "prune", "-f"][..])
+    );
+}
