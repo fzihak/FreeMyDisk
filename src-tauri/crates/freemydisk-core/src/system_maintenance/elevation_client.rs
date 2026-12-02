@@ -132,61 +132,60 @@ impl ElevatedClient {
         // Unelevated: request elevation with Start-Process -Verb RunAs. The request is
         // passed on the helper's command line (hex encoded), which other processes
         // cannot change once the elevated helper has started, unlike a file in %TEMP%.
+        // The response comes back through a named pipe this process created first,
+        // so the administrator process never writes to a path the user can redirect.
         let token = session_token;
-        let resp_file = std::env::temp_dir().join(format!("fmd_elev_resp_{}.json", token));
         let request_hex: String = serde_json::to_vec(&req)?
             .iter()
             .map(|b| format!("{:02x}", b))
             .collect();
 
         #[cfg(target_os = "windows")]
-        {
+        let resp_content = {
             use std::os::windows::process::CommandExt;
+            let pipe = super::response_pipe::ResponsePipe::create()?;
             let helper_str = helper_path.to_string_lossy().replace('\'', "''");
-            let resp_str = resp_file.to_string_lossy().replace('\'', "''");
 
             let ps_args = format!(
-                "Start-Process -FilePath '{}' -ArgumentList '--token \"{}\" --request-hex {} --response \"{}\"' -Verb RunAs -WindowStyle Hidden -Wait",
-                helper_str, token, request_hex, resp_str
+                "Start-Process -FilePath '{}' -ArgumentList '--token \"{}\" --request-hex {} --response-pipe \"{}\"' -Verb RunAs -WindowStyle Hidden -Wait",
+                helper_str,
+                token,
+                request_hex,
+                pipe.name()
             );
 
             let mut cmd = Command::new("powershell");
             cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
             cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps_args]);
 
-            let status = cmd.status()?;
-
-            if !status.success() {
-                let _ = std::fs::remove_file(&resp_file);
+            let status = cmd.status();
+            let bytes = pipe.finish();
+            if !status?.success() {
                 return Err(CoreError::Platform(
                     freemydisk_platform::traits::PlatformError::ElevationRequired(
                         "UAC elevation was denied or cancelled by user".to_string(),
                     ),
                 ));
             }
-        }
+            if bytes.is_empty() {
+                return Err(CoreError::Platform(
+                    freemydisk_platform::traits::PlatformError::OperationFailed(
+                        "Elevated helper did not send a response".to_string(),
+                    ),
+                ));
+            }
+            String::from_utf8_lossy(&bytes).to_string()
+        };
 
         #[cfg(not(target_os = "windows"))]
-        {
-            let _ = (&request_hex, &helper_path);
-            let _ = std::fs::remove_file(&resp_file);
+        let resp_content: String = {
+            let _ = (&request_hex, &helper_path, &token);
             return Err(CoreError::Platform(
                 freemydisk_platform::traits::PlatformError::Unsupported(
                     "Elevation helper only supported on Windows".to_string(),
                 ),
             ));
-        }
-
-        if !resp_file.exists() {
-            return Err(CoreError::Platform(
-                freemydisk_platform::traits::PlatformError::OperationFailed(
-                    "Elevated helper did not produce a response file".to_string(),
-                ),
-            ));
-        }
-
-        let resp_content = std::fs::read_to_string(&resp_file)?;
-        let _ = std::fs::remove_file(&resp_file);
+        };
 
         let resp: ElevatedResponse = serde_json::from_str(&resp_content)
             .map_err(|e| CoreError::Validation(format!("Invalid response from helper: {}", e)))?;

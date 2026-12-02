@@ -787,6 +787,29 @@ fn integrity_repair_response(
     }
 }
 
+/// True for a pipe name the app creates: `\\.\pipe\freemydisk-elev-<uuid>`.
+fn is_response_pipe_name(name: &str) -> bool {
+    name.strip_prefix(r"\\.\pipe\freemydisk-elev-")
+        .is_some_and(|id| id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
+}
+
+/// Writes the response to the app's pipe. The connection asks for
+/// identification-level impersonation only, so the pipe's owner cannot act
+/// with this process's administrator token.
+fn write_to_pipe(name: &str, data: &[u8]) {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
+        options.security_qos_flags(SECURITY_IDENTIFICATION);
+    }
+    if let Ok(mut pipe) = options.open(name) {
+        let _ = pipe.write_all(data);
+    }
+}
+
 fn decode_hex(hex: &str) -> Result<Vec<u8>, String> {
     if hex.len() % 2 != 0 || !hex.is_ascii() {
         return Err("malformed hex".to_string());
@@ -851,10 +874,12 @@ fn main() {
     //   --token <token>          session token the request must carry
     //   --request-hex <hex>      request JSON, hex encoded (used through the UAC prompt;
     //                            the command line cannot be changed after launch)
-    //   --response <path>        where to write the response when using --request-hex
+    //   --response-pipe <name>   named pipe the app created for the response when using
+    //                            --request-hex (never a file path: an unelevated process
+    //                            could redirect a path to make this process write elsewhere)
     let mut expected_token: Option<String> = None;
     let mut request_hex: Option<String> = None;
-    let mut response_file: Option<String> = None;
+    let mut response_pipe: Option<String> = None;
 
     let mut i = 1;
     while i < args.len() {
@@ -862,7 +887,7 @@ fn main() {
         match (args[i].as_str(), value) {
             ("--token", Some(v)) => expected_token = Some(v),
             ("--request-hex", Some(v)) => request_hex = Some(v),
-            ("--response", Some(v)) => response_file = Some(v),
+            ("--response-pipe", Some(v)) => response_pipe = Some(v),
             _ => {
                 i += 1;
                 continue;
@@ -871,7 +896,10 @@ fn main() {
         i += 2;
     }
 
-    if let (Some(hex), Some(output_path)) = (request_hex, response_file) {
+    if let (Some(hex), Some(pipe_name)) = (request_hex, response_pipe) {
+        if !is_response_pipe_name(&pipe_name) {
+            return;
+        }
         let resp = match decode_hex(&hex).and_then(|bytes| {
             serde_json::from_slice::<ElevatedRequest>(&bytes).map_err(|e| e.to_string())
         }) {
@@ -881,9 +909,9 @@ fn main() {
                 message: format!("Invalid request: {}", e),
             },
         };
-        let _ = std::fs::write(
-            &output_path,
-            serde_json::to_string(&resp).unwrap_or_default(),
+        write_to_pipe(
+            &pipe_name,
+            serde_json::to_string(&resp).unwrap_or_default().as_bytes(),
         );
         return;
     }
@@ -996,5 +1024,26 @@ mod repair_outcome_tests {
             .collect();
         assert_eq!(console_text(&bytes), "Windows Resource Protection");
         assert_eq!(console_text(b"plain  text\r\n"), "plain text");
+    }
+}
+
+#[cfg(test)]
+mod pipe_name_tests {
+    use super::is_response_pipe_name;
+
+    #[test]
+    fn the_helper_writes_only_to_app_pipes() {
+        assert!(is_response_pipe_name(
+            r"\\.\pipe\freemydisk-elev-0f8b1c2a-3d4e-4f50-8a6b-7c8d9e0f1a2b"
+        ));
+        assert!(!is_response_pipe_name(r"C:\Windows\System32\evil.dll"));
+        assert!(!is_response_pipe_name(r"\\.\pipe\freemydisk-elev-x"));
+        assert!(!is_response_pipe_name(
+            r"\\.\pipe\freemydisk-elev-..\..\..\..\Windows\System32\x"
+        ));
+        // A path that only looks like the pipe prefix is refused too.
+        assert!(!is_response_pipe_name(
+            r"\.\pipe\freemydisk-elev-0f8b1c2a-3d4e-4f50-8a6b-7c8d9e0f1a2b"
+        ));
     }
 }

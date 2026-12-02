@@ -1,5 +1,6 @@
 pub mod elevation_client;
 pub mod rescue;
+pub mod response_pipe;
 pub use elevation_client::{ElevatedClient, ElevatedRequest, ElevatedResponse};
 pub use rescue::{EmergencyRescueReport, RescueContext, RescueProgress};
 
