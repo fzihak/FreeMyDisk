@@ -218,7 +218,7 @@ export const DuplicatesPage: React.FC = () => {
     try {
       const rootsToScan =
         targetDrive === "ALL"
-          ? (volumes.length > 0 ? volumes.map((v) => v.mount_point) : ["C:\\"])
+          ? (volumes.length > 0 ? volumes.map((v) => v.mount_point) : [])
           : [targetDrive];
 
       const res = await invoke<DuplicateScanResult>("scan_duplicate_files", {

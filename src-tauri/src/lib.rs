@@ -885,6 +885,12 @@ async fn execute_cleanup_rules(
     res
 }
 
+/// Root of the Windows drive (for example `C:\`), the default scan target.
+fn system_drive_root() -> String {
+    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+    format!(r"{}\", drive.trim_end_matches('\\'))
+}
+
 fn recycle_bin_path() -> PathBuf {
     let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
     PathBuf::from(format!(r"{}\$Recycle.Bin", drive.trim_end_matches('\\')))
@@ -1186,7 +1192,7 @@ async fn scan_large_files(
         }
     }
     if targets.is_empty() {
-        targets.push("C:\\".to_string());
+        targets.push(system_drive_root());
     }
 
     let effective_min = min_size_bytes.or(minSizeBytes).unwrap_or(100 * 1024 * 1024);
@@ -1343,7 +1349,7 @@ async fn scan_duplicate_files(
         }
     }
     if targets.is_empty() {
-        targets.push("C:\\".to_string());
+        targets.push(system_drive_root());
     }
 
     let app_data = app.path().app_data_dir().ok();

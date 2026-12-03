@@ -142,7 +142,7 @@ export const LargeFilesPage: React.FC = () => {
     try {
       const rootsToScan =
         targetDrive === "ALL"
-          ? (volumes.length > 0 ? volumes.map((v) => v.mount_point) : ["C:\\"])
+          ? (volumes.length > 0 ? volumes.map((v) => v.mount_point) : [])
           : [targetDrive];
 
       const res = await invoke<LargeFilesScanResult>("scan_large_files", {
