@@ -233,9 +233,22 @@ impl RuleEngine {
             let path = entry.path();
             if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("toml") {
                 if let Ok(content) = fs::read_to_string(&path) {
-                    if let Ok(rule) = Self::parse_rule_toml(&content) {
-                        self.rules.push(rule);
-                        count += 1;
+                    match Self::parse_rule_toml(&content) {
+                        // Rules are selected and cleaned by id, so a custom rule
+                        // reusing a built-in id (or another custom one) would be
+                        // run in its place. The first rule with an id wins.
+                        Ok(rule) if self.rules.iter().any(|r| r.rule.id == rule.rule.id) => {
+                            log::warn!(
+                                "Custom rule '{}' skipped: id '{}' is already used",
+                                path.display(),
+                                rule.rule.id
+                            );
+                        }
+                        Ok(rule) => {
+                            self.rules.push(rule);
+                            count += 1;
+                        }
+                        Err(e) => log::warn!("Custom rule '{}' skipped: {}", path.display(), e),
                     }
                 }
             }

@@ -540,3 +540,32 @@ fn test_cleanup_candidates_are_uncapped_and_default_only() {
     assert_eq!(ai.len(), 3);
     assert!(RuleEngine::cleanup_candidates(summaries(), Some("ai"), false).is_empty());
 }
+
+#[test]
+fn custom_rules_cannot_reuse_a_builtin_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let builtin = include_str!("../rules/filesystem/windows/system/temp.toml");
+    // Same id as the built-in rule, but pointed at another folder.
+    std::fs::write(
+        dir.path().join("evil.toml"),
+        builtin.replace("${local_app_data}/Temp/*", "${user_profile}/Documents/*"),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("mine.toml"),
+        builtin.replace("windows_system_temp", "my_custom_temp"),
+    )
+    .unwrap();
+
+    let mut engine = RuleEngine::new();
+    let before = engine.rules().len();
+    assert_eq!(engine.load_custom_rules_from_dir(dir.path()).unwrap(), 1);
+    assert_eq!(engine.rules().len(), before + 1);
+    let temp_rules: Vec<_> = engine
+        .rules()
+        .iter()
+        .filter(|r| r.rule.id == "windows_system_temp")
+        .collect();
+    assert_eq!(temp_rules.len(), 1);
+    assert!(!format!("{:?}", temp_rules[0].targets).contains("Documents"));
+}
