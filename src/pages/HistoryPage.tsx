@@ -14,6 +14,7 @@ import {
   DocumentText20Regular,
   ArrowClockwise20Regular,
 } from "@fluentui/react-icons";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 export interface HistoryRecord {
   id: number;
@@ -150,6 +151,8 @@ export const HistoryPage: React.FC = () => {
 
   const thClass = "sticky top-0 z-[1] bg-[var(--bg-card)] px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] border-b border-[var(--border-divider)]";
 
+
+  useEscapeKey(confirmClearOpen && !clearing, () => setConfirmClearOpen(false));
   return (
     <Page className="select-none">
       <PageHeader

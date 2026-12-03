@@ -39,6 +39,7 @@ import { useCleanupScanStore } from "@/stores/cleanup-scan-store";
 import type { RuleScanSummary } from "@/types/cleanup";
 import { describeDisposal } from "@/utils/disposal";
 import { sumRuleBytes, useDedupedBytes } from "@/utils/selection-total";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 /** Fills `{name}` placeholders in a translated string. */
 const fill = (template: string, vars: Record<string, string | number>): string =>
@@ -327,6 +328,8 @@ export const CleanupPage: React.FC = () => {
       ? t.cleanup.cleanNow
       : `${t.cleanup.cleanNow} (${formatBytes(totalSelectedBytes)})`;
 
+
+  useEscapeKey(showConfirmModal && !cleaning, () => setShowConfirmModal(false));
   return (
     <Page className="select-none">
       <PageHeader

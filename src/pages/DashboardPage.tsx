@@ -31,6 +31,7 @@ import {
 } from "@fluentui/react-icons";
 import { Page, PageHeader, Card, Badge, ProgressBar, FilterTabs, SectionTitle } from "@/components/ui";
 import { WinUIButton } from "@/components/winui/WinUIButton";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 interface StorageVolumeInfo {
   mount_point: string;
@@ -555,6 +556,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   // Files left after Windows thinks the bin is empty: they need administrator rights.
   const binNeedsAdmin = !emptyingBin && (recycleBin?.item_count ?? 0) === 0 && (binFiles ?? 0) > 0;
 
+
+  useEscapeKey(emergencyModalOpen && !rescuing, () => setEmergencyModalOpen(false));
   return (
     <Page>
       <PageHeader

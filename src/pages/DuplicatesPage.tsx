@@ -32,6 +32,7 @@ import {
   type FailedTrashItem,
 } from "@/components/cleanup/FailedTrashDialog";
 import { selectedSavingsBytes } from "@/utils/duplicate-savings";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 interface StorageVolumeInfo {
   mount_point: string;
@@ -540,6 +541,8 @@ export const DuplicatesPage: React.FC = () => {
 
   const busy = scanning || trashing;
 
+
+  useEscapeKey(showConfirmModal && !trashing, () => setShowConfirmModal(false));
   return (
     <Page className="select-none">
       <PageHeader

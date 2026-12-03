@@ -23,6 +23,7 @@ import {
   resolvedPaths,
   type FailedTrashItem,
 } from "@/components/cleanup/FailedTrashDialog";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 interface DisposalItemResult {
   path: string;
@@ -253,6 +254,11 @@ export const AiAndToolchainsView: React.FC = () => {
     </button>
   );
 
+
+  useEscapeKey(
+    confirmTarget !== null && !deletingModelPath && !deletingToolchainName && !cleaningConda,
+    () => setConfirmTarget(null)
+  );
   return (
     <div className="space-y-5">
       {/* Sub-tab navigation */}

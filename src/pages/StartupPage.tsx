@@ -18,6 +18,7 @@ import {
   Gauge20Regular,
   Search20Regular,
 } from "@fluentui/react-icons";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 export interface StartupItem {
   id: string;
@@ -164,6 +165,8 @@ export const StartupPage: React.FC = () => {
       <Badge>{t.startup.impactLow}</Badge>
     );
 
+
+  useEscapeKey(itemToDelete !== null, () => setItemToDelete(null));
   return (
     <Page className="select-none">
       <PageHeader

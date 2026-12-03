@@ -32,6 +32,7 @@ import {
   resolvedPaths,
   type FailedTrashItem,
 } from "@/components/cleanup/FailedTrashDialog";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 interface StorageVolumeInfo {
   mount_point: string;
@@ -515,6 +516,8 @@ export const LargeFilesPage: React.FC = () => {
     { label: t.largeFiles.olderThan30Days, onClick: () => handleSelectOlderThanDays(30) },
   ];
 
+
+  useEscapeKey(showConfirmModal && !batchTrashing, () => setShowConfirmModal(false));
   return (
     <Page className="select-none">
       <PageHeader

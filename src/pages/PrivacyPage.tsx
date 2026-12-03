@@ -22,6 +22,7 @@ import {
   Layer20Regular,
   HardDrive20Regular,
 } from "@fluentui/react-icons";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 export type PrivacyCategoryKind =
   | "cache"
@@ -382,6 +383,8 @@ export const PrivacyPage: React.FC = () => {
 
   const busy = loading || cleaning;
 
+
+  useEscapeKey(whitelistModalOpen, () => setWhitelistModalOpen(false));
   return (
     <Page className="select-none">
       <PageHeader

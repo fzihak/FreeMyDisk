@@ -18,6 +18,7 @@ import {
   Delete20Regular,
   Sparkle20Regular,
 } from "@fluentui/react-icons";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 export interface WslDistribution {
   name: string;
@@ -212,6 +213,8 @@ export const VirtualizationView: React.FC<{
     </span>
   );
 
+
+  useEscapeKey(confirmCompact !== null, () => setConfirmCompact(null));
   return (
     <div className="space-y-5 select-none">
       {/* Stat row */}

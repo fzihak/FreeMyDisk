@@ -27,6 +27,7 @@ import {
   Folder20Regular,
   Info20Regular,
 } from "@fluentui/react-icons";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 const controlClass =
   "h-8 rounded-md bg-[var(--bg-input)] border border-[var(--border-card)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] disabled:opacity-50";
@@ -567,6 +568,13 @@ export const ApplicationsPage: React.FC = () => {
   const allLeftoversSelected =
     totalLeftoverItemCount > 0 && selectedLeftoverPaths.size === totalLeftoverItemCount;
 
+
+  useEscapeKey(confirmUwpTarget !== null && uninstallingPkg === null, () => setConfirmUwpTarget(null));
+  // The refused items dialog opens on top of this one and handles Esc itself.
+  useEscapeKey(
+    leftoverModalResult !== null && !cleaningModalLeftovers && failedItems.length === 0,
+    () => setLeftoverModalResult(null)
+  );
   return (
     <Page className="select-none">
       <PageHeader
