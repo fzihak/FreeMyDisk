@@ -131,7 +131,6 @@ fn test_elevated_request_response_serialization() {
     let req = ElevatedRequest {
         operation: "dism_component_cleanup".to_string(),
         payload: String::new(),
-        token: None,
     };
     let json = serde_json::to_string(&req).unwrap();
     let parsed: ElevatedRequest = serde_json::from_str(&json).unwrap();

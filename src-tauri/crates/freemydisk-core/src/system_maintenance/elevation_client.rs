@@ -4,14 +4,11 @@ use freemydisk_platform::traits::PlatformElevation;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::process::Command;
-use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ElevatedRequest {
     pub operation: String,
     pub payload: String,
-    #[serde(default)]
-    pub token: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,7 +63,7 @@ impl ElevatedClient {
 
     /// Executes an allowlisted action through the elevated helper.
     /// If the current process is already running as Administrator, invokes the helper via direct stdin pipe.
-    /// If unelevated, invokes with UAC prompt (RunAs) passing serialized files with cryptographic session token.
+    /// If unelevated, invokes with UAC prompt (RunAs) passing the request on the helper's command line.
     #[cfg_attr(not(target_os = "windows"), allow(unreachable_code))]
     pub fn execute_action(operation: &str, payload: &str) -> Result<ElevatedResponse, CoreError> {
         let helper_path = Self::find_helper_executable().ok_or_else(|| {
@@ -90,12 +87,10 @@ impl ElevatedClient {
 
         let platform = get_platform();
         let is_admin = platform.is_elevated();
-        let session_token = Uuid::new_v4().to_string();
 
         let req = ElevatedRequest {
             operation: operation.to_string(),
             payload: payload.to_string(),
-            token: Some(session_token.clone()),
         };
 
         if is_admin {
@@ -107,7 +102,6 @@ impl ElevatedClient {
                 use std::os::windows::process::CommandExt;
                 cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
             }
-            cmd.arg("--token").arg(&session_token);
             cmd.stdin(std::process::Stdio::piped())
                 .stdout(std::process::Stdio::piped())
                 .stderr(std::process::Stdio::piped());
@@ -134,7 +128,6 @@ impl ElevatedClient {
         // cannot change once the elevated helper has started, unlike a file in %TEMP%.
         // The response comes back through a named pipe this process created first,
         // so the administrator process never writes to a path the user can redirect.
-        let token = session_token;
         let request_hex: String = serde_json::to_vec(&req)?
             .iter()
             .map(|b| format!("{:02x}", b))
@@ -147,9 +140,8 @@ impl ElevatedClient {
             let helper_str = helper_path.to_string_lossy().replace('\'', "''");
 
             let ps_args = format!(
-                "Start-Process -FilePath '{}' -ArgumentList '--token \"{}\" --request-hex {} --response-pipe \"{}\"' -Verb RunAs -WindowStyle Hidden -Wait",
+                "Start-Process -FilePath '{}' -ArgumentList '--request-hex {} --response-pipe \"{}\"' -Verb RunAs -WindowStyle Hidden -Wait",
                 helper_str,
-                token,
                 request_hex,
                 pipe.name()
             );
@@ -179,7 +171,7 @@ impl ElevatedClient {
 
         #[cfg(not(target_os = "windows"))]
         let resp_content: String = {
-            let _ = (&request_hex, &helper_path, &token);
+            let _ = (&request_hex, &helper_path);
             return Err(CoreError::Platform(
                 freemydisk_platform::traits::PlatformError::Unsupported(
                     "Elevation helper only supported on Windows".to_string(),

@@ -97,8 +97,6 @@ fn hidden_cmd(prog: &str) -> std::process::Command {
 pub struct ElevatedRequest {
     pub operation: String,
     pub payload: String,
-    #[serde(default)]
-    pub token: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -109,22 +107,10 @@ pub struct ElevatedResponse {
 
 const ALLOWED_SERVICES: &[&str] = &["wsearch", "wuauserv", "bits"];
 
-fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> ElevatedResponse {
-    // 1. Session Token Authentication Verification (§9.2)
-    if let Some(expected) = expected_token {
-        match req.token.as_deref() {
-            Some(t) if t == expected => {}
-            _ => {
-                return ElevatedResponse {
-                    success: false,
-                    message: "Authentication failed: invalid or mismatched session token"
-                        .to_string(),
-                };
-            }
-        }
-    }
-
-    // 2. Strict RBAC Operation Dispatch
+fn handle_request(req: ElevatedRequest) -> ElevatedResponse {
+    // Only allowlisted operations with validated payloads run. There is no
+    // session token: whoever starts this helper already passed the UAC prompt,
+    // and a token sent on the same command line proves nothing more.
     match req.operation.as_str() {
         "service_stop" => {
             let svc = req.payload.trim().to_lowercase();
@@ -827,13 +813,11 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     // Arguments:
-    //   --token <token>          session token the request must carry
     //   --request-hex <hex>      request JSON, hex encoded (used through the UAC prompt;
     //                            the command line cannot be changed after launch)
     //   --response-pipe <name>   named pipe the app created for the response when using
     //                            --request-hex (never a file path: an unelevated process
     //                            could redirect a path to make this process write elsewhere)
-    let mut expected_token: Option<String> = None;
     let mut request_hex: Option<String> = None;
     let mut response_pipe: Option<String> = None;
 
@@ -841,7 +825,6 @@ fn main() {
     while i < args.len() {
         let value = args.get(i + 1).cloned();
         match (args[i].as_str(), value) {
-            ("--token", Some(v)) => expected_token = Some(v),
             ("--request-hex", Some(v)) => request_hex = Some(v),
             ("--response-pipe", Some(v)) => response_pipe = Some(v),
             _ => {
@@ -859,7 +842,7 @@ fn main() {
         let resp = match decode_hex(&hex).and_then(|bytes| {
             serde_json::from_slice::<ElevatedRequest>(&bytes).map_err(|e| e.to_string())
         }) {
-            Ok(req) => handle_request(req, expected_token.as_deref()),
+            Ok(req) => handle_request(req),
             Err(e) => ElevatedResponse {
                 success: false,
                 message: format!("Invalid request: {}", e),
@@ -876,7 +859,7 @@ fn main() {
     let mut buffer = String::new();
     if io::stdin().read_to_string(&mut buffer).is_ok() {
         if let Ok(req) = serde_json::from_str::<ElevatedRequest>(&buffer) {
-            let resp = handle_request(req, expected_token.as_deref());
+            let resp = handle_request(req);
             if let Ok(json) = serde_json::to_string(&resp) {
                 let _ = io::stdout().write_all(json.as_bytes());
             }

@@ -1,6 +1,5 @@
 use freemydisk_core::cleanup::protected_paths::ProtectedPathRegistry;
 use freemydisk_core::shared::errors::CoreError;
-use freemydisk_core::system_maintenance::{ElevatedRequest, ElevatedResponse};
 use std::fs;
 use std::path::Path;
 use tempfile::tempdir;
@@ -148,33 +147,4 @@ fn test_dynamic_self_preservation_registration() {
 
     // Clean up registry
     ProtectedPathRegistry::clear_dynamic_paths();
-}
-
-#[test]
-fn test_elevated_request_token_serialization() {
-    let req = ElevatedRequest {
-        operation: "clean_software_distribution".to_string(),
-        payload: String::new(),
-        token: Some("d8f349c2-5b91-4e78-9e12-32a104b29c91".to_string()),
-    };
-
-    let serialized = serde_json::to_string(&req).expect("serialize failed");
-    assert!(serialized.contains("d8f349c2-5b91-4e78-9e12-32a104b29c91"));
-
-    let deserialized: ElevatedRequest =
-        serde_json::from_str(&serialized).expect("deserialize failed");
-    assert_eq!(deserialized.operation, "clean_software_distribution");
-    assert_eq!(
-        deserialized.token.as_deref(),
-        Some("d8f349c2-5b91-4e78-9e12-32a104b29c91")
-    );
-
-    let resp = ElevatedResponse {
-        success: true,
-        message: "Cleaned 12 items from SoftwareDistribution cache.".to_string(),
-    };
-    let resp_json = serde_json::to_string(&resp).expect("serialize response failed");
-    let parsed_resp: ElevatedResponse =
-        serde_json::from_str(&resp_json).expect("deserialize response failed");
-    assert!(parsed_resp.success);
 }
