@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useI18nStore } from "@/i18n";
@@ -156,6 +156,7 @@ export const ApplicationsPage: React.FC = () => {
 
   const [closingAppId, setClosingAppId] = useState<string | null>(null);
   const [huntingAppId, setHuntingAppId] = useState<string | null>(null);
+  const stopRequested = useRef(false);
   const [leftoverModalResult, setLeftoverModalResult] = useState<UninstallResult | null>(null);
   // Items ticked in the post-uninstall modal. Only high-confidence items start ticked.
   const [modalSelectedPaths, setModalSelectedPaths] = useState<Set<string>>(new Set());
@@ -337,12 +338,19 @@ export const ApplicationsPage: React.FC = () => {
   };
 
   const handleUninstallAndHunt = async (app: InstalledAppInfo) => {
+    if (huntingAppId) return; // one uninstaller at a time
+    stopRequested.current = false;
     setHuntingAppId(app.id);
     try {
       const result = await invoke<UninstallResult>("uninstall_and_scan", {
         appId: app.id,
       });
-      if (!result.success) {
+      if (!result.success && stopRequested.current) {
+        toast.info(
+          t.applications.uninstall,
+          fill(t.applications.stoppedWaitingMsg, { tab: t.applications.tabLeftovers })
+        );
+      } else if (!result.success) {
         // Still installed (cancelled, failed or still running): nothing was scanned.
         toast.warning(t.applications.uninstall, result.message);
       } else if (result.leftovers && result.leftovers.items.length > 0) {
@@ -363,6 +371,11 @@ export const ApplicationsPage: React.FC = () => {
     } finally {
       setHuntingAppId(null);
     }
+  };
+
+  const stopWaitingForUninstaller = () => {
+    stopRequested.current = true;
+    invoke("stop_waiting_for_uninstaller").catch(() => {});
   };
 
   const toggleModalItem = (path: string) => {
@@ -676,105 +689,117 @@ export const ApplicationsPage: React.FC = () => {
                 {filteredApps.map((app) => {
                   const hunting = huntingAppId === app.id;
                   return (
-                    <div
-                      key={app.id}
-                      className="px-4 py-3 flex flex-col md:flex-row md:items-center gap-3 hover:bg-[var(--fill-subtle)] transition-colors"
-                    >
-                      <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <AppIcon
-                          src={app.display_icon ? appIcons[app.display_icon] : null}
-                          name={app.name}
-                          fallback="AP"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-sm font-medium text-[var(--text-primary)] truncate" title={app.name}>
-                              {app.name}
-                            </span>
-                            {app.display_version && (
-                              <Badge className="font-ibm-mono shrink-0">v{app.display_version}</Badge>
-                            )}
-                            {app.is_running && (
-                              <>
-                                <Badge tone="success" className="shrink-0">
-                                  <Pulse20Regular className="w-3 h-3" />
-                                  {t.applications.runningBadge}
-                                </Badge>
-                                <span
-                                  className="shrink-0"
-                                  title={closingAppId === app.id ? t.applications.closingApp : t.applications.closeApp}
-                                >
-                                  <WinUIButton
-                                    variant="subtle"
-                                    size="sm"
-                                    className="w-7 !px-0"
-                                    aria-label={t.applications.closeApp}
-                                    onClick={() => handleCloseApp(app)}
-                                    disabled={closingAppId === app.id}
-                                    icon={
-                                      closingAppId === app.id ? (
-                                        <ArrowClockwise20Regular className="w-4 h-4 animate-spin text-[var(--text-secondary)]" />
-                                      ) : (
-                                        <DismissCircle20Regular className="w-4 h-4 text-[var(--text-secondary)]" />
-                                      )
-                                    }
-                                  />
+                    <div key={app.id}>
+                      <div className="px-4 py-3 flex flex-col md:flex-row md:items-center gap-3 hover:bg-[var(--fill-subtle)] transition-colors">
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <AppIcon
+                            src={app.display_icon ? appIcons[app.display_icon] : null}
+                            name={app.name}
+                            fallback="AP"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-sm font-medium text-[var(--text-primary)] truncate" title={app.name}>
+                                {app.name}
+                              </span>
+                              {app.display_version && (
+                                <Badge className="font-ibm-mono shrink-0">v{app.display_version}</Badge>
+                              )}
+                              {app.is_running && (
+                                <>
+                                  <Badge tone="success" className="shrink-0">
+                                    <Pulse20Regular className="w-3 h-3" />
+                                    {t.applications.runningBadge}
+                                  </Badge>
+                                  <span
+                                    className="shrink-0"
+                                    title={closingAppId === app.id ? t.applications.closingApp : t.applications.closeApp}
+                                  >
+                                    <WinUIButton
+                                      variant="subtle"
+                                      size="sm"
+                                      className="w-7 !px-0"
+                                      aria-label={t.applications.closeApp}
+                                      onClick={() => handleCloseApp(app)}
+                                      disabled={closingAppId === app.id}
+                                      icon={
+                                        closingAppId === app.id ? (
+                                          <ArrowClockwise20Regular className="w-4 h-4 animate-spin text-[var(--text-secondary)]" />
+                                        ) : (
+                                          <DismissCircle20Regular className="w-4 h-4 text-[var(--text-secondary)]" />
+                                        )
+                                      }
+                                    />
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-3 min-w-0 mt-0.5 text-xs">
+                              {app.publisher && (
+                                <span className="text-[var(--text-secondary)] truncate shrink-0 max-w-[40%]" title={app.publisher}>
+                                  {app.publisher}
                                 </span>
-                              </>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-3 min-w-0 mt-0.5 text-xs">
-                            {app.publisher && (
-                              <span className="text-[var(--text-secondary)] truncate shrink-0 max-w-[40%]" title={app.publisher}>
-                                {app.publisher}
-                              </span>
-                            )}
-                            {app.install_location && (
-                              <span
-                                className="font-code text-xs text-[var(--text-muted)] truncate min-w-0"
-                                title={app.install_location}
-                              >
-                                {app.install_location}
-                              </span>
-                            )}
+                              )}
+                              {app.install_location && (
+                                <span
+                                  className="font-code text-xs text-[var(--text-muted)] truncate min-w-0"
+                                  title={app.install_location}
+                                >
+                                  {app.install_location}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-2 shrink-0 justify-between md:justify-end">
-                        <span className="w-20 text-right text-sm font-ibm-mono tabular-nums text-[var(--text-primary)]">
-                          {app.estimated_size_bytes ? formatBytes(app.estimated_size_bytes) : "—"}
-                        </span>
-                        {app.uninstall_string && (
-                          <div className="flex items-center gap-1">
-                            <WinUIButton
-                              variant="standard"
-                              size="sm"
-                              onClick={() => handleUninstallAndHunt(app)}
-                              disabled={hunting}
-                              title={t.applications.uninstallAndHuntDesc}
-                              icon={
-                                hunting ? (
-                                  <ArrowClockwise20Regular className="w-4 h-4 animate-spin" />
-                                ) : (
-                                  <Flash20Regular className="w-4 h-4 text-[var(--accent-text)]" />
-                                )
-                              }
-                            >
-                              {hunting ? t.applications.uninstalling : t.applications.uninstallAndHunt}
-                            </WinUIButton>
-                            <WinUIButton
-                              variant="subtle"
-                              size="sm"
-                              onClick={() => handleUninstall(app)}
-                              title={t.applications.confirmWin32Title}
-                              icon={<Open20Regular className="w-4 h-4 text-[var(--text-secondary)]" />}
-                            >
-                              {t.applications.uninstall}
-                            </WinUIButton>
-                          </div>
-                        )}
+                        <div className="flex items-center gap-2 shrink-0 justify-between md:justify-end">
+                          <span className="w-20 text-right text-sm font-ibm-mono tabular-nums text-[var(--text-primary)]">
+                            {app.estimated_size_bytes ? formatBytes(app.estimated_size_bytes) : "—"}
+                          </span>
+                          {app.uninstall_string && (
+                            <div className="flex items-center gap-1">
+                              <WinUIButton
+                                variant="standard"
+                                size="sm"
+                                onClick={() => handleUninstallAndHunt(app)}
+                                disabled={huntingAppId !== null}
+                                title={t.applications.uninstallAndHuntDesc}
+                                icon={
+                                  hunting ? (
+                                    <ArrowClockwise20Regular className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <Flash20Regular className="w-4 h-4 text-[var(--accent-text)]" />
+                                  )
+                                }
+                              >
+                                {hunting ? t.applications.uninstalling : t.applications.uninstallAndHunt}
+                              </WinUIButton>
+                              <WinUIButton
+                                variant="subtle"
+                                size="sm"
+                                onClick={() => handleUninstall(app)}
+                                title={t.applications.confirmWin32Title}
+                                icon={<Open20Regular className="w-4 h-4 text-[var(--text-secondary)]" />}
+                              >
+                                {t.applications.uninstall}
+                              </WinUIButton>
+                            </div>
+                          )}
+                        </div>
                       </div>
+                      {hunting && (
+                        <div
+                          role="status"
+                          className="mx-4 mb-3 px-3 py-2 rounded-md border border-[var(--border-card)] bg-[var(--fill-subtle)] flex flex-col sm:flex-row sm:items-center gap-2"
+                        >
+                          <p className="flex-1 text-xs text-[var(--text-secondary)] leading-relaxed">
+                            {fill(t.applications.waitingForUninstaller, { name: app.name })}
+                          </p>
+                          <WinUIButton variant="standard" size="sm" onClick={stopWaitingForUninstaller}>
+                            {t.applications.stopWaiting}
+                          </WinUIButton>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

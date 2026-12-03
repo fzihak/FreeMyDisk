@@ -613,6 +613,9 @@ export interface TranslationSchema {
     runningBadge: string;
     uninstall: string;
     uninstalling: string;
+    waitingForUninstaller: string;
+    stopWaiting: string;
+    stoppedWaitingMsg: string;
     uninstallBloatware: string;
     leftoverCount: string;
     leftoverSize: string;
