@@ -3,6 +3,40 @@
 All notable changes to FreeMyDisk are listed here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] - 2026-12-03
+
+Fixes Uninstall & Hunt. Installed copies offer the update automatically.
+
+### Fixed: Uninstall & Hunt
+- **The uninstaller opens in front of FreeMyDisk** instead of behind it, so
+  the button no longer seems to spin with nothing happening.
+- **Apps installed for all users run their uninstaller as administrator.**
+  Microsoft Office (Click-to-Run) failed to start without it.
+- **Each step is shown live with a timer:** closing the app, starting the
+  uninstaller, waiting for it, confirming the removal and scanning for
+  leftovers. **Stop waiting** ends the wait at any step.
+- **The share of the install folder already removed is shown**, and a warning
+  appears when nothing has changed for a minute.
+- When the uninstaller fails, FreeMyDisk stops waiting after 15 seconds
+  instead of the full 10 minutes.
+- The app is found faster when the uninstall starts.
+
+### Improved: leftover scan
+- **Leftovers kept under the vendor's folder are found**, such as
+  `Microsoft\Office` for Microsoft Office.
+- Publisher names are matched without suffixes such as Corporation, Inc. or
+  LLC.
+- **Folders the app leaves empty are offered**, such as an empty
+  `ClickToRun` folder.
+- **Folders shared with other installed apps of the same vendor are not
+  preselected.**
+- **Your own files are never offered:** templates, recent-file lists, unsaved
+  documents and documents stay where they are.
+
+### Added
+- The log file starts with a line naming the version, whether the app runs as
+  administrator, and the architecture.
+
 ## [1.0.2] - 2026-12-03
 
 A safety and reliability release. Everyone should update. Installed copies
@@ -174,6 +208,7 @@ The first public release.
 - No ads, no accounts and no telemetry. The only network request is the
   update check, which you can turn off.
 
+[1.0.3]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.3
 [1.0.2]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.2
 [1.0.1]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.1
 [1.0.0]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.0
