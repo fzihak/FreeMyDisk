@@ -18,6 +18,13 @@ import {
   ChevronRight16Regular,
 } from "@fluentui/react-icons";
 import { describeDisposal } from "@/utils/disposal";
+import {
+  FailedTrashDialog,
+  failedTrashItems,
+  normalizePath,
+  resolvedPaths,
+  type FailedTrashItem,
+} from "@/components/cleanup/FailedTrashDialog";
 import { Card, StatCard, Badge, FilterTabs, EmptyState, ActionBar } from "@/components/ui";
 
 /** Fills `{name}` placeholders in a translated string. */
@@ -61,6 +68,7 @@ interface DisposalSummary {
   failed_items: number;
   total_freed_bytes: number;
   recycled_bytes?: number;
+  results: { path: string; success: boolean; bytes_freed: number; route_used: string; error?: string | null }[];
   failed_trash_paths: string[];
 }
 
@@ -72,6 +80,33 @@ export const ProjectArtifactsView: React.FC = () => {
   const [minSizeMb, setMinSizeMb] = useState<number>(5);
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
   const [disposalSummary, setDisposalSummary] = useState<DisposalSummary | null>(null);
+  // Artifacts the Recycle Bin refused (in use, or too big for it).
+  const [failedItems, setFailedItems] = useState<FailedTrashItem[]>([]);
+
+  /** Drops artifacts that are gone from disk; projects left empty go too. */
+  const removeArtifacts = (removed: Set<string>) => {
+    if (removed.size === 0) return;
+    setScanResult((prev) => {
+      if (!prev) return prev;
+      const projects = prev.projects
+        .map((proj) => {
+          const artifacts = proj.artifacts.filter((a) => !removed.has(normalizePath(a.path)));
+          return {
+            ...proj,
+            artifacts,
+            total_reclaimable_bytes: artifacts.reduce((acc, a) => acc + a.size_bytes, 0),
+          };
+        })
+        .filter((p) => p.artifacts.length > 0);
+      return {
+        ...prev,
+        total_projects: projects.length,
+        total_artifacts: projects.reduce((acc, p) => acc + p.artifacts.length, 0),
+        total_reclaimable_bytes: projects.reduce((acc, p) => acc + p.total_reclaimable_bytes, 0),
+        projects,
+      };
+    });
+  };
   const [filterType, setFilterType] = useState<string>("all");
 
   const formatBytes = (bytes: number): string => {
@@ -178,37 +213,24 @@ export const ProjectArtifactsView: React.FC = () => {
       });
       setDisposalSummary(summary);
 
-      const normalize = (p: string) => p.replace(/\\/g, "/").toLowerCase();
-      const failedSet = new Set((summary.failed_trash_paths || []).map(normalize));
-      const successfulSet = new Set(paths.filter((p) => !failedSet.has(normalize(p))).map(normalize));
-
-      const nextProjects = scanResult.projects
-        .map((proj) => {
-          const remaining = proj.artifacts.filter((a) => !successfulSet.has(normalize(a.path)));
-          const totalReclaimable = remaining.reduce((acc, a) => acc + a.size_bytes, 0);
-          return {
-            ...proj,
-            artifacts: remaining,
-            total_reclaimable_bytes: totalReclaimable,
-          };
-        })
-        .filter((p) => p.artifacts.length > 0);
-
-      const totalArtifacts = nextProjects.reduce((acc, p) => acc + p.artifacts.length, 0);
-      const totalReclaimableBytes = nextProjects.reduce((acc, p) => acc + p.total_reclaimable_bytes, 0);
-
-      setScanResult({
-        ...scanResult,
-        total_projects: nextProjects.length,
-        total_artifacts: totalArtifacts,
-        total_reclaimable_bytes: totalReclaimableBytes,
-        projects: nextProjects,
-      });
-
-      toast.success(
-        "Artifacts Recycled",
-        `${summary.successful_items} ${t.common.items} · ${describeDisposal(summary, t, formatBytes)}`
+      // Only artifacts the backend reports as removed leave the list.
+      removeArtifacts(
+        new Set(summary.results.filter((r) => r.success).map((r) => normalizePath(r.path)))
       );
+      const refused = failedTrashItems(summary.results, summary.failed_trash_paths || []);
+      if (refused.length > 0) setFailedItems(refused);
+      if (summary.failed_items > refused.length) {
+        toast.warning(
+          t.cleanup.trashFailedTitle,
+          `${summary.failed_items - refused.length} / ${summary.total_requested_items}`
+        );
+      }
+      if (summary.successful_items > 0) {
+        toast.success(
+          t.projectArtifacts.cleanupCompleteTitle,
+          `${summary.successful_items} ${t.common.items} · ${describeDisposal(summary, t, formatBytes)}`
+        );
+      }
     } catch (e) {
       console.error("Cleanup error:", e);
       toast.error(t.projectArtifacts.cleanupFailedTitle, String(e));
@@ -498,6 +520,16 @@ export const ProjectArtifactsView: React.FC = () => {
               : `${t.projectArtifacts.cleanSelected} (${selectedArtifacts.length}) · ${formatBytes(totalSelectedBytes)}`}
           </WinUIButton>
         </ActionBar>
+      )}
+      {failedItems.length > 0 && (
+        <FailedTrashDialog
+          items={failedItems}
+          onChange={setFailedItems}
+          onClose={(items) => {
+            removeArtifacts(resolvedPaths(items));
+            setFailedItems([]);
+          }}
+        />
       )}
     </div>
   );
