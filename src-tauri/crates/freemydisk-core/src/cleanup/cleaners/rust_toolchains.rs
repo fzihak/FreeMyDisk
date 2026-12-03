@@ -160,7 +160,7 @@ impl RustToolchainCleaner {
 
         // First attempt clean uninstall via `rustup toolchain uninstall <name>`
         let mut uninstalled_via_cli = false;
-        if let Ok(mut child) = std::process::Command::new("rustup")
+        if let Ok(mut child) = crate::shared::process::hidden_command("rustup")
             .args(["toolchain", "uninstall", &toolchain_name])
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -203,7 +203,7 @@ impl RustToolchainCleaner {
 
     fn detect_active_toolchain(rustup_home: &Path) -> (Option<String>, bool) {
         // Try `rustup toolchain list`
-        if let Ok(output) = std::process::Command::new("rustup")
+        if let Ok(output) = crate::shared::process::hidden_command("rustup")
             .args(["toolchain", "list"])
             .output()
         {

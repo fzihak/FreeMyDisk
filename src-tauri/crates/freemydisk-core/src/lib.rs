@@ -19,6 +19,7 @@ pub mod shared {
     pub mod errors;
     pub mod ipc_errors;
     pub mod paths;
+    pub mod process;
     pub mod progress;
     pub mod throttler;
 }

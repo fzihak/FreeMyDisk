@@ -85,7 +85,7 @@ impl CondaCleaner {
 
         // Try conda clean --packages --tarballs --yes
         if let Some(ref conda_bin) = scan_result.conda_path {
-            if let Ok(mut child) = std::process::Command::new(conda_bin)
+            if let Ok(mut child) = crate::shared::process::hidden_command(conda_bin)
                 .args(["clean", "--packages", "--tarballs", "--yes"])
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
@@ -126,7 +126,7 @@ impl CondaCleaner {
     }
 
     fn find_conda_binary() -> Option<String> {
-        if let Ok(output) = std::process::Command::new("conda")
+        if let Ok(output) = crate::shared::process::hidden_command("conda")
             .arg("--version")
             .output()
         {
