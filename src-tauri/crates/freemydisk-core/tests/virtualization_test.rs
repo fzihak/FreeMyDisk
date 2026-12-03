@@ -38,10 +38,21 @@ fn test_hyperv_scanner() {
 
 #[test]
 fn test_virtualization_overview_aggregation() {
+    // Checks only that the totals add up. A registered distribution can have no
+    // disk file (its folder was deleted), so its size is 0 and the total may be 0.
     let overview = get_virtualization_overview();
-    if overview.wsl_installed {
-        assert!(!overview.wsl_distributions.is_empty());
-        assert!(overview.total_wsl_bytes > 0);
+    assert_eq!(
+        overview.wsl_installed,
+        !overview.wsl_distributions.is_empty()
+    );
+    let wsl_sum: u64 = overview
+        .wsl_distributions
+        .iter()
+        .map(|d| d.vhdx_actual_bytes)
+        .sum();
+    assert_eq!(overview.total_wsl_bytes, wsl_sum);
+    for d in &overview.wsl_distributions {
+        assert!(d.reclaimable_estimate <= d.vhdx_actual_bytes);
     }
 }
 
