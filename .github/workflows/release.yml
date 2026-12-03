@@ -4,10 +4,15 @@ name: Release
 # file installed copies of FreeMyDisk read to find updates.
 #
 # To ship a new version:
-#   1. Bump "version" in package.json, src-tauri/tauri.conf.json and Cargo.toml.
-#   2. Merge to main, then push a tag:  git tag v1.1.0 && git push origin v1.1.0
-#   3. Approve the "release" deployment on GitHub (Actions > the run > Review).
-#   4. Review the draft release and publish it. Installed copies see the update
+#   1. Bump "version" in package.json, src-tauri/tauri.conf.json and Cargo.toml,
+#      and add the version to CHANGELOG.md.
+#   2. Write the release notes in .github/release-notes/ (see its README):
+#        v1.1.0.md         the GitHub release page
+#        v1.1.0.update.md  the short message the in-app update dialog shows
+#      The release fails if either file is missing.
+#   3. Merge to main, then push a tag:  git tag v1.1.0 && git push origin v1.1.0
+#   4. Approve the "release" deployment on GitHub (Actions > the run > Review).
+#   5. Review the draft release and publish it. Installed copies see the update
 #      as soon as it is published.
 #
 # Security:
@@ -41,6 +46,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # Fail before building when the notes are missing, so a release never
+      # ships with a placeholder message.
+      - name: Check release notes
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          for f in ".github/release-notes/$TAG.md" ".github/release-notes/$TAG.update.md"; do
+            if [ ! -s "$f" ]; then
+              echo "::error::Missing release notes: $f"
+              exit 1
+            fi
+          done
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 20
@@ -57,6 +76,20 @@ jobs:
       # No build cache on release builds: a cache written by another workflow
       # cannot end up inside a signed installer.
 
+      - name: Read update notes
+        id: notes
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          delim="EOF_$(openssl rand -hex 8)"
+          {
+            echo "update<<$delim"
+            cat ".github/release-notes/$TAG.update.md"
+            echo
+            echo "$delim"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build, sign and publish
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
@@ -66,11 +99,21 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "FreeMyDisk ${{ github.ref_name }}"
-          releaseBody: "See the changes below. Installed copies of FreeMyDisk will offer this update automatically."
+          # tauri-action also writes this text into latest.json, so it is the
+          # message the in-app update dialog shows. The release page gets the
+          # full notes in the next step.
+          releaseBody: ${{ steps.notes.outputs.update }}
           releaseDraft: true
           prerelease: false
           includeUpdaterJson: true
           args: --config src-tauri/tauri.bundle.conf.json
+
+      - name: Set the release page notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --notes-file ".github/release-notes/$TAG.md" --repo "${{ github.repository }}"
 
       # A copy with a fixed name gives a permanent "download the newest version"
       # link: /releases/latest/download/FreeMyDisk-Setup-x64.exe
