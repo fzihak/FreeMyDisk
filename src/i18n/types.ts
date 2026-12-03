@@ -530,6 +530,9 @@ export interface TranslationSchema {
     minSize: string;
     selectDrive: string;
     customPathPrompt: string;
+    filesRecycledTitle: string;
+    foldersRecycledTitle: string;
+    trashErrorTitle: string;
     rescan: string;
     scanning: string;
     cancelScan: string;

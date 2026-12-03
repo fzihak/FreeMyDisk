@@ -383,13 +383,15 @@ export const DuplicatesPage: React.FC = () => {
           `${summary.failed_items} / ${summary.total_requested_items}`
         );
       }
-      toast.success(
-        "Duplicates Recycled",
-        `${summary.successful_items} ${t.common.files} · ${describeDisposal(summary, t, formatBytes)}`
-      );
+      if (summary.successful_items > 0) {
+        toast.success(
+          t.duplicates.filesRecycledTitle,
+          `${summary.successful_items} ${t.common.files} · ${describeDisposal(summary, t, formatBytes)}`
+        );
+      }
     } catch (e) {
       console.error("Failed to trash duplicate files:", e);
-      toast.error("Trashing Failed", String(e));
+      toast.error(t.duplicates.trashErrorTitle, String(e));
     } finally {
       setTrashing(false);
     }
@@ -422,14 +424,14 @@ export const DuplicatesPage: React.FC = () => {
       }
       if (summary.successful_items > 0) {
         toast.success(
-          "Folders Recycled",
+          t.duplicates.foldersRecycledTitle,
           `${summary.successful_items} · ${describeDisposal(summary, t, formatBytes)}`
         );
       }
       handleScan();
     } catch (e) {
       console.error("Folder trash failed:", e);
-      toast.error("Folder Trashing Failed", String(e));
+      toast.error(t.duplicates.trashErrorTitle, String(e));
     } finally {
       setTrashing(false);
     }
