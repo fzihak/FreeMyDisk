@@ -1005,6 +1005,7 @@ export const bn: TranslationSchema = {
     "confirmCleanConda": "কন্ডা প্যাকেজ ক্যাশ পরিষ্কার করবেন?",
     "confirmCleanCondaDesc": "এটি ডাউনলোড করা .conda এবং .tar.bz2 আর্কাইভগুলো মুছে ডিস্ক স্পেস খালি করবে।",
     "modelCleanedSuccess": "এআই মডেল সফলভাবে রিসাইকেল বিনে সরানো হয়েছে",
+    "reclaimedAmount": "{size} খালি হয়েছে",
     "toolchainCleanedSuccess": "রাস্ট টুলচেইন সফলভাবে আনইনস্টল করা হয়েছে",
     "condaCleanedSuccess": "কন্ডা প্যাকেজ ক্যাশ সফলভাবে পরিষ্কার করা হয়েছে",
     "aiScanFailed": "AI স্ক্যান ব্যর্থ হয়েছে",

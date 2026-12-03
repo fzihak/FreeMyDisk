@@ -17,6 +17,20 @@ import {
   Dismiss16Regular,
 } from "@fluentui/react-icons";
 import { Card, StatCard, Badge, ProgressBar, FilterTabs, EmptyState } from "@/components/ui";
+import {
+  FailedTrashDialog,
+  normalizePath,
+  resolvedPaths,
+  type FailedTrashItem,
+} from "@/components/cleanup/FailedTrashDialog";
+
+interface DisposalItemResult {
+  path: string;
+  success: boolean;
+  bytes_freed: number;
+  route_used: string;
+  error?: string | null;
+}
 
 export interface AiModelInfo {
   id: string;
@@ -59,6 +73,8 @@ export const AiAndToolchainsView: React.FC = () => {
 
   // AI Models state
   const [models, setModels] = useState<AiModelInfo[]>([]);
+  // A model the Recycle Bin refused (often: too big for the bin).
+  const [failedItems, setFailedItems] = useState<FailedTrashItem[]>([]);
   const [loadingAi, setLoadingAi] = useState(false);
   const [deletingModelPath, setDeletingModelPath] = useState<string | null>(null);
 
@@ -134,12 +150,18 @@ export const AiAndToolchainsView: React.FC = () => {
   const handleCleanModel = async (path: string) => {
     setDeletingModelPath(path);
     try {
-      const freed = await invoke<number>("clean_ai_model", { path });
-      toast.success(
-        t.aiAndToolchains.modelCleanedSuccess,
-        `Reclaimed ${formatBytes(freed)}`
-      );
-      setModels((prev) => prev.filter((m) => m.path !== path));
+      const result = await invoke<DisposalItemResult>("clean_ai_model", { path });
+      if (result.success) {
+        toast.success(
+          t.aiAndToolchains.modelCleanedSuccess,
+          t.aiAndToolchains.reclaimedAmount.replace("{size}", formatBytes(result.bytes_freed))
+        );
+        setModels((prev) => prev.filter((m) => m.path !== path));
+      } else if (result.route_used === "trash") {
+        setFailedItems([{ path: result.path, error: result.error, status: "pending" }]);
+      } else {
+        toast.error(t.aiAndToolchains.deleteFailed, result.error ?? "");
+      }
     } catch (e: any) {
       toast.error(t.aiAndToolchains.deleteFailed, String(e));
     } finally {
@@ -157,7 +179,7 @@ export const AiAndToolchainsView: React.FC = () => {
       });
       toast.success(
         t.aiAndToolchains.toolchainCleanedSuccess,
-        `Reclaimed ${formatBytes(freed)}`
+        t.aiAndToolchains.reclaimedAmount.replace("{size}", formatBytes(freed))
       );
       scanRustToolchains();
     } catch (e: any) {
@@ -174,7 +196,7 @@ export const AiAndToolchainsView: React.FC = () => {
       const freed = await invoke<number>("clean_conda_cache");
       toast.success(
         t.aiAndToolchains.condaCleanedSuccess,
-        `Reclaimed ${formatBytes(freed)}`
+        t.aiAndToolchains.reclaimedAmount.replace("{size}", formatBytes(freed))
       );
       scanConda();
     } catch (e: any) {
@@ -569,6 +591,17 @@ export const AiAndToolchainsView: React.FC = () => {
             </div>
           </Card>
         </div>
+      )}
+      {failedItems.length > 0 && (
+        <FailedTrashDialog
+          items={failedItems}
+          onChange={setFailedItems}
+          onClose={(items) => {
+            const removed = resolvedPaths(items);
+            setModels((prev) => prev.filter((m) => !removed.has(normalizePath(m.path))));
+            setFailedItems([]);
+          }}
+        />
       )}
     </div>
   );

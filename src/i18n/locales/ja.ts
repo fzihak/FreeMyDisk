@@ -1005,6 +1005,7 @@ export const ja: TranslationSchema = {
     "confirmCleanConda": "Condaパッケージキャッシュを削除しますか？",
     "confirmCleanCondaDesc": "ダウンロード済みの .conda および .tar.bz2 アーカイブを削除してディスク容量を解放します。",
     "modelCleanedSuccess": "AIモデルをごみ箱に移動しました",
+    "reclaimedAmount": "{size} を解放しました",
     "toolchainCleanedSuccess": "Rustツールチェーンを正常にアンインストールしました",
     "condaCleanedSuccess": "Condaパッケージキャッシュを正常にクリーンアップしました",
     "aiScanFailed": "AI スキャンに失敗しました",

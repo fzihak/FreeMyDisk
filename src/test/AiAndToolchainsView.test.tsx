@@ -78,7 +78,8 @@ describe("AiAndToolchainsView", () => {
       if (cmd === "scan_ai_models") return Promise.resolve(mockModels);
       if (cmd === "scan_rust_toolchains") return Promise.resolve(mockRust);
       if (cmd === "scan_conda_cache") return Promise.resolve(mockConda);
-      if (cmd === "clean_ai_model") return Promise.resolve(4700000000);
+      if (cmd === "clean_ai_model")
+        return Promise.resolve({ path: "x", success: true, bytes_freed: 4700000000, route_used: "trash" });
       if (cmd === "clean_rust_toolchain") return Promise.resolve(1800000000);
       if (cmd === "clean_conda_cache") return Promise.resolve(8500000000);
       return Promise.resolve(null);

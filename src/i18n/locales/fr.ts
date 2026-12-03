@@ -1005,6 +1005,7 @@ export const fr: TranslationSchema = {
     "confirmCleanConda": "Nettoyer le Cache Conda ?",
     "confirmCleanCondaDesc": "Cette action supprimera les archives .conda et .tar.bz2 pour libérer de l'espace disque.",
     "modelCleanedSuccess": "Modèle IA supprimé avec succès",
+    "reclaimedAmount": "{size} récupérés",
     "toolchainCleanedSuccess": "Chaîne Rust désinstallée avec succès",
     "condaCleanedSuccess": "Cache Conda nettoyé avec succès",
     "aiScanFailed": "L’analyse IA a échoué",

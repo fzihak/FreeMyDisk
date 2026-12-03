@@ -1005,6 +1005,7 @@ export const ko: TranslationSchema = {
     "confirmCleanConda": "Conda 패키지 캐시를 정리하시겠습니까?",
     "confirmCleanCondaDesc": "다운로드된 .conda 및 .tar.bz2 패키지 파일을 삭제하여 디스크 공간을 확보합니다.",
     "modelCleanedSuccess": "AI 모델이 휴지통으로 안전하게 이동되었습니다",
+    "reclaimedAmount": "{size} 확보됨",
     "toolchainCleanedSuccess": "Rust 툴체인이 성공적으로 제거되었습니다",
     "condaCleanedSuccess": "Conda 패키지 캐시가 성공적으로 정리되었습니다",
     "aiScanFailed": "AI 검사에 실패했습니다",

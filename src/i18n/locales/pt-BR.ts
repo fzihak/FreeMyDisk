@@ -1005,6 +1005,7 @@ export const ptBR: TranslationSchema = {
     "confirmCleanConda": "Limpar Cache de Pacotes Conda?",
     "confirmCleanCondaDesc": "Isso removerá os arquivos .conda e .tar.bz2 baixados para liberar espaço em disco.",
     "modelCleanedSuccess": "Modelo de IA removido com sucesso",
+    "reclaimedAmount": "{size} recuperados",
     "toolchainCleanedSuccess": "Toolchain do Rust desinstalada com sucesso",
     "condaCleanedSuccess": "Cache de pacotes Conda limpo com sucesso",
     "aiScanFailed": "A verificação de IA falhou",

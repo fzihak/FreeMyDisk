@@ -1005,6 +1005,7 @@ export const de: TranslationSchema = {
     "confirmCleanConda": "Conda-Paketcache leeren?",
     "confirmCleanCondaDesc": "Dies entfernt heruntergeladene .conda- und .tar.bz2-Archive, um Speicherplatz freizugeben.",
     "modelCleanedSuccess": "KI-Modell erfolgreich in den Papierkorb verschoben",
+    "reclaimedAmount": "{size} freigegeben",
     "toolchainCleanedSuccess": "Rust-Toolchain erfolgreich deinstalliert",
     "condaCleanedSuccess": "Conda-Paketcache erfolgreich bereinigt",
     "aiScanFailed": "KI-Scan fehlgeschlagen",

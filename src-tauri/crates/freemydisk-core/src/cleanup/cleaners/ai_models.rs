@@ -422,16 +422,24 @@ impl AiModelAnalyzer {
     /// Invariant: Trash-First default. Never permanently deletes without explicit override.
     /// Moves a model or cache to the Recycle Bin through the disposal engine, so
     /// it gets the same protected-path checks, crash journal and cross-process
-    /// lock as every other cleanup. Returns the bytes moved.
+    /// lock as every other cleanup. Returns the item's result: when the Recycle
+    /// Bin refuses it (in use, or too big for the bin), `success` is false and
+    /// `route_used` is "trash", so the user can retry or delete it permanently.
     pub fn clean_model(
         path_str: &str,
         platform: &dyn PlatformFilesystem,
         journal: &crate::filesystem::journal::CrashRecoveryJournal,
         lock_dir: &Path,
-    ) -> Result<u64, CoreError> {
+    ) -> Result<crate::cleanup::disposal::DisposalItemResult, CoreError> {
         let path = Path::new(path_str);
         if !path.exists() {
-            return Ok(0);
+            return Ok(crate::cleanup::disposal::DisposalItemResult {
+                path: path.to_path_buf(),
+                success: true,
+                bytes_freed: 0,
+                route_used: "missing".to_string(),
+                error: None,
+            });
         }
 
         // Security check: Ensure target path belongs to a recognized AI model/cache directory
@@ -461,15 +469,11 @@ impl AiModelAnalyzer {
             true, // always the Recycle Bin
             &crate::shared::progress::CancellationToken::new(),
         )?;
-        match summary.results.into_iter().next() {
-            Some(r) if r.success => Ok(r.bytes_freed),
-            Some(r) => {
-                Err(CoreError::Validation(r.error.unwrap_or_else(|| {
-                    "The model could not be removed".to_string()
-                })))
-            }
-            None => Ok(0),
-        }
+        summary
+            .results
+            .into_iter()
+            .next()
+            .ok_or_else(|| CoreError::Validation("The model could not be removed".to_string()))
     }
 
     /// Folders the scanner reports from. Model stores only allow entries inside them;

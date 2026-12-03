@@ -1005,6 +1005,7 @@ export const en: TranslationSchema = {
     "confirmCleanConda": "Clean Conda Package Cache?",
     "confirmCleanCondaDesc": "This will remove downloaded .conda and .tar.bz2 package archives to reclaim disk space.",
     "modelCleanedSuccess": "AI model removed successfully",
+    "reclaimedAmount": "Reclaimed {size}",
     "toolchainCleanedSuccess": "Rust toolchain removed successfully",
     "condaCleanedSuccess": "Conda package cache cleaned successfully",
     "aiScanFailed": "AI scan failed",

@@ -106,10 +106,11 @@ fn test_ai_model_clean_mock() {
         freemydisk_core::filesystem::journal::CrashRecoveryJournal::open(&dir.path().join("j.db"))
             .unwrap();
     let lock_dir = dir.path().join("locks");
-    let freed =
+    let result =
         AiModelAnalyzer::clean_model(model_file.to_str().unwrap(), &mock_fs, &journal, &lock_dir)
             .unwrap();
-    assert_eq!(freed, 1024 * 1024);
+    assert!(result.success);
+    assert_eq!(result.bytes_freed, 1024 * 1024);
     assert_eq!(mock_fs.trashed.lock().unwrap().len(), 1);
 
     let outside = dir.path().join("outside.bin");

@@ -975,6 +975,7 @@ export interface TranslationSchema {
     confirmCleanConda: string;
     confirmCleanCondaDesc: string;
     modelCleanedSuccess: string;
+    reclaimedAmount: string;
     toolchainCleanedSuccess: string;
     condaCleanedSuccess: string;
     aiScanFailed: string;

@@ -1005,6 +1005,7 @@ export const zhCN: TranslationSchema = {
     "confirmCleanConda": "清理Conda包缓存？",
     "confirmCleanCondaDesc": "这将删除已下载的 .conda 和 .tar.bz2 包归档以回收磁盘空间。",
     "modelCleanedSuccess": "AI模型已成功移至回收站",
+    "reclaimedAmount": "已释放 {size}",
     "toolchainCleanedSuccess": "Rust工具链已成功卸载",
     "condaCleanedSuccess": "Conda包缓存已成功清理",
     "aiScanFailed": "AI 扫描失败",
