@@ -28,6 +28,7 @@ import {
   Info20Regular,
 } from "@fluentui/react-icons";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import { UninstallProgress } from "@/components/applications/UninstallProgress";
 
 const controlClass =
   "h-8 rounded-md bg-[var(--bg-input)] border border-[var(--border-card)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] disabled:opacity-50";
@@ -788,17 +789,12 @@ export const ApplicationsPage: React.FC = () => {
                         </div>
                       </div>
                       {hunting && (
-                        <div
-                          role="status"
-                          className="mx-4 mb-3 px-3 py-2 rounded-md border border-[var(--border-card)] bg-[var(--fill-subtle)] flex flex-col sm:flex-row sm:items-center gap-2"
-                        >
-                          <p className="flex-1 text-xs text-[var(--text-secondary)] leading-relaxed">
-                            {fill(t.applications.waitingForUninstaller, { name: app.name })}
-                          </p>
-                          <WinUIButton variant="standard" size="sm" onClick={stopWaitingForUninstaller}>
-                            {t.applications.stopWaiting}
-                          </WinUIButton>
-                        </div>
+                        <UninstallProgress
+                          appId={app.id}
+                          appName={app.name}
+                          wasRunning={app.is_running}
+                          onStop={stopWaitingForUninstaller}
+                        />
                       )}
                     </div>
                   );
