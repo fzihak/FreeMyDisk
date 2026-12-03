@@ -1,3 +1,4 @@
+use super::leftovers::clues::{clean_publisher, executable_folder, AppClues};
 use super::leftovers::models::LeftoverGroup;
 use super::leftovers::scanner::LeftoverScanner;
 use super::process_control::ProcessController;
@@ -352,11 +353,7 @@ impl UninstallOrchestrator {
         }
 
         progress(UninstallProgress::stage(UninstallStage::ScanningLeftovers));
-        let leftovers = LeftoverScanner::scan_for_app(
-            &app.name,
-            app.publisher.as_deref(),
-            app.install_location.as_deref(),
-        );
+        let leftovers = LeftoverScanner::scan_for_app(&Self::clues_for(platform, app));
 
         UninstallResult {
             app_id: app.id.clone(),
@@ -365,6 +362,30 @@ impl UninstallOrchestrator {
             message: format!("'{}' was uninstalled", app.name),
             leftovers: (!leftovers.items.is_empty()).then_some(leftovers),
         }
+    }
+
+    /// What the leftover scan needs to know about the removed app and about
+    /// the apps that are still installed.
+    fn clues_for(platform: &dyn PlatformApplications, app: &InstalledAppInfo) -> AppClues {
+        let mut clues = AppClues::new(
+            &app.name,
+            app.publisher.as_deref(),
+            app.install_location.as_deref(),
+        );
+        clues.app_folders = [app.uninstall_string.as_deref(), app.display_icon.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter_map(executable_folder)
+            .collect();
+        clues.remaining_publishers = platform
+            .list_installed_apps()
+            .map(|apps| {
+                apps.iter()
+                    .filter_map(|a| a.publisher.as_deref().and_then(clean_publisher))
+                    .collect()
+            })
+            .unwrap_or_default();
+        clues
     }
 
     /// True once no installed app with `app_id` is registered. A listing error

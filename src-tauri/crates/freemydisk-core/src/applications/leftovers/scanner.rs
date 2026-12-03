@@ -1,3 +1,4 @@
+use super::clues::AppClues;
 use super::filesystem::FilesystemLeftoverScanner;
 use super::models::{LeftoverCandidate, LeftoverConfidence, LeftoverGroup};
 use super::registry::RegistryLeftoverScanner;
@@ -79,14 +80,11 @@ impl LeftoverScanner {
     }
 
     /// Targeted scan for a specific application that was uninstalled
-    pub fn scan_for_app(
-        app_name: &str,
-        publisher: Option<&str>,
-        install_location: Option<&str>,
-    ) -> LeftoverGroup {
-        let mut items =
-            FilesystemLeftoverScanner::scan_for_app(app_name, publisher, install_location);
-        let reg_items = RegistryLeftoverScanner::scan_for_app(app_name, publisher);
+    pub fn scan_for_app(clues: &AppClues) -> LeftoverGroup {
+        let app_name = clues.app_name.as_str();
+        let publisher = clues.publisher.as_deref();
+        let mut items = FilesystemLeftoverScanner::scan_for_app(clues);
+        let reg_items = RegistryLeftoverScanner::scan_for_app(clues);
         items.extend(reg_items);
 
         let total_size_bytes: u64 = items.iter().map(|i| i.size_bytes).sum();

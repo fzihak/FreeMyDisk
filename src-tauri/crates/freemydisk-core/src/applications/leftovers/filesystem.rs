@@ -1,3 +1,6 @@
+use super::clues::{
+    is_empty_tree, is_generic_name, personal_content, relative_candidates, AppClues,
+};
 use super::models::{LeftoverCandidate, LeftoverConfidence, LeftoverKind};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -175,51 +178,108 @@ impl FilesystemLeftoverScanner {
     }
 
     /// Targeted scan for residual files of a specific application that was recently uninstalled
-    pub fn scan_for_app(
-        app_name: &str,
-        publisher: Option<&str>,
-        install_location: Option<&str>,
+    pub fn scan_for_app(clues: &AppClues) -> Vec<LeftoverCandidate> {
+        let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
+        Self::scan_for_app_in(clues, &Self::get_search_roots(), home.as_deref())
+    }
+
+    /// [`Self::scan_for_app`] with explicit data roots and home folder, for tests.
+    pub fn scan_for_app_in(
+        clues: &AppClues,
+        roots: &[(PathBuf, &'static str)],
+        home: Option<&Path>,
     ) -> Vec<LeftoverCandidate> {
-        let roots = Self::get_search_roots();
-        let mut results = Vec::new();
-        let app_lower = app_name.to_lowercase();
-        let app_clean = app_lower.replace(['-', '_', ' ', '.'], "");
+        let app_name = clues.app_name.as_str();
+        let mut results: Vec<LeftoverCandidate> = Vec::new();
+        let app_clean = app_name.to_lowercase().replace(['-', '_', ' ', '.'], "");
+        let push = |results: &mut Vec<LeftoverCandidate>,
+                    path: &Path,
+                    confidence: LeftoverConfidence,
+                    description: String| {
+            let key = path.to_string_lossy().to_string();
+            if results
+                .iter()
+                .any(|r| r.path_or_key.eq_ignore_ascii_case(&key))
+            {
+                return;
+            }
+            let (size, count) = Self::calculate_dir_metrics(path);
+            results.push(LeftoverCandidate {
+                id: format!("fs:{}", key),
+                path_or_key: key,
+                kind: LeftoverKind::Filesystem,
+                size_bytes: size,
+                item_count: count,
+                confidence,
+                description,
+            });
+        };
 
         // 1. Check AppData and ProgramData roots
-        for (root, desc) in &roots {
+        for (root, desc) in roots {
             if !root.exists() {
                 continue;
             }
 
             // Direct app folder
             let direct_folder = root.join(app_name);
-            if direct_folder.exists() && direct_folder.is_dir() {
-                let (size, count) = Self::calculate_dir_metrics(&direct_folder);
-                results.push(LeftoverCandidate {
-                    id: format!("fs:{}", direct_folder.to_string_lossy()),
-                    path_or_key: direct_folder.to_string_lossy().to_string(),
-                    kind: LeftoverKind::Filesystem,
-                    size_bytes: size,
-                    item_count: count,
-                    confidence: LeftoverConfidence::High,
-                    description: format!("{} residual data", desc),
-                });
+            if direct_folder.is_dir() {
+                push(
+                    &mut results,
+                    &direct_folder,
+                    LeftoverConfidence::High,
+                    format!("{} residual data", desc),
+                );
             }
 
-            // Publisher subfolder if applicable (e.g. %LOCALAPPDATA%\Publisher\App)
-            if let Some(pub_name) = publisher {
-                let pub_folder = root.join(pub_name).join(app_name);
-                if pub_folder.exists() && pub_folder.is_dir() {
-                    let (size, count) = Self::calculate_dir_metrics(&pub_folder);
-                    results.push(LeftoverCandidate {
-                        id: format!("fs:{}", pub_folder.to_string_lossy()),
-                        path_or_key: pub_folder.to_string_lossy().to_string(),
-                        kind: LeftoverKind::Filesystem,
-                        size_bytes: size,
-                        item_count: count,
-                        confidence: LeftoverConfidence::High,
-                        description: format!("{} publisher app data", desc),
-                    });
+            // Publisher subfolder (e.g. %LOCALAPPDATA%\Publisher\App), with the
+            // registered name and without its company suffix.
+            for pub_name in clues
+                .publisher
+                .iter()
+                .cloned()
+                .chain(clues.vendor())
+                .collect::<Vec<_>>()
+            {
+                let pub_folder = root.join(&pub_name).join(app_name);
+                if pub_folder.is_dir() {
+                    push(
+                        &mut results,
+                        &pub_folder,
+                        LeftoverConfidence::High,
+                        format!("{} publisher app data", desc),
+                    );
+                }
+            }
+
+            // Folders named after the install folder or its vendor and product
+            // (%LOCALAPPDATA%\Microsoft\Office for C:\Program Files\Microsoft Office).
+            for candidate in relative_candidates(clues) {
+                let path = candidate
+                    .segments
+                    .iter()
+                    .fold(root.clone(), |p, s| p.join(s));
+                if !path.is_dir() {
+                    continue;
+                }
+                match candidate.vendor.as_deref() {
+                    // Other apps from this vendor may share the folder: offer it,
+                    // but never pre-select it.
+                    Some(vendor) if clues.vendor_still_installed(vendor) => push(
+                        &mut results,
+                        &path,
+                        LeftoverConfidence::Medium,
+                        format!(
+                            "{} data in the {} folder; other {} apps are still installed, so check it is not theirs",
+                            desc, vendor, vendor
+                        ),
+                    ),
+                    _ => push(
+                        &mut results,
+                        &path,
+                        LeftoverConfidence::High,
+                        format!("{} data named after the install folder", desc),
+                    ),
                 }
             }
 
@@ -232,61 +292,119 @@ impl FilesystemLeftoverScanner {
                     }
                     let folder_name = entry.file_name().to_string_lossy().to_string();
                     let folder_clean = folder_name.to_lowercase().replace(['-', '_', ' ', '.'], "");
-                    if (folder_clean == app_clean
-                        || (app_clean.len() >= 4 && folder_clean.contains(&app_clean)))
-                        && results
-                            .iter()
-                            .all(|r| r.path_or_key != path.to_string_lossy())
+                    if folder_clean == app_clean
+                        || (app_clean.len() >= 4 && folder_clean.contains(&app_clean))
                     {
-                        let (size, count) = Self::calculate_dir_metrics(&path);
-                        results.push(LeftoverCandidate {
-                            id: format!("fs:{}", path.to_string_lossy()),
-                            path_or_key: path.to_string_lossy().to_string(),
-                            kind: LeftoverKind::Filesystem,
-                            size_bytes: size,
-                            item_count: count,
-                            confidence: LeftoverConfidence::High,
-                            description: format!("{} remnant directory", desc),
-                        });
+                        push(
+                            &mut results,
+                            &path,
+                            LeftoverConfidence::High,
+                            format!("{} remnant directory", desc),
+                        );
                     }
                 }
             }
         }
 
         // 2. Check original install location if provided
-        if let Some(loc) = install_location {
-            let loc_path = PathBuf::from(loc);
-            if loc_path.exists() && loc_path.is_dir() {
-                let (size, count) = Self::calculate_dir_metrics(&loc_path);
-                results.push(LeftoverCandidate {
-                    id: format!("fs:{}", loc_path.to_string_lossy()),
-                    path_or_key: loc_path.to_string_lossy().to_string(),
-                    kind: LeftoverKind::Filesystem,
-                    size_bytes: size,
-                    item_count: count,
-                    confidence: LeftoverConfidence::High,
-                    description: "Residual install directory".to_string(),
-                });
+        if let Some(loc) = clues.install_location.as_deref() {
+            let loc_path = PathBuf::from(loc.trim().trim_matches('"'));
+            if loc_path.is_dir() && Self::is_own_folder(&loc_path) {
+                push(
+                    &mut results,
+                    &loc_path,
+                    LeftoverConfidence::High,
+                    "Residual install directory".to_string(),
+                );
             }
         }
 
-        // 3. Check %USERPROFILE%\.{app_name}
-        if let Ok(home) = std::env::var("USERPROFILE") {
-            let dot_folder = PathBuf::from(home).join(format!(".{}", app_name));
-            if dot_folder.exists() && dot_folder.is_dir() {
-                let (size, count) = Self::calculate_dir_metrics(&dot_folder);
-                results.push(LeftoverCandidate {
-                    id: format!("fs:{}", dot_folder.to_string_lossy()),
-                    path_or_key: dot_folder.to_string_lossy().to_string(),
-                    kind: LeftoverKind::Filesystem,
-                    size_bytes: size,
-                    item_count: count,
-                    confidence: LeftoverConfidence::Medium,
-                    description: "User profile dot-configuration directory".to_string(),
-                });
+        // 3. Folders the uninstaller or the icon lived in, when nothing is left in them
+        for folder in &clues.app_folders {
+            if Self::is_own_folder(folder) && is_empty_tree(folder) {
+                push(
+                    &mut results,
+                    folder,
+                    LeftoverConfidence::High,
+                    "Empty folder left by the uninstaller".to_string(),
+                );
             }
         }
 
-        results
+        // 4. Check %USERPROFILE%\.{app_name}
+        if let Some(home) = home {
+            let dot_folder = home.join(format!(".{}", app_name));
+            if dot_folder.is_dir() {
+                push(
+                    &mut results,
+                    &dot_folder,
+                    LeftoverConfidence::Medium,
+                    "User profile dot-configuration directory".to_string(),
+                );
+            }
+        }
+
+        Self::set_aside_personal_files(results)
+    }
+
+    /// True for a folder that can belong to one app: an absolute path at least
+    /// two levels deep whose name is not a shared system folder.
+    fn is_own_folder(path: &Path) -> bool {
+        path.is_absolute()
+            && path.components().count() >= 3
+            && path
+                .file_name()
+                .map(|n| !is_generic_name(&n.to_string_lossy()))
+                .unwrap_or(false)
+            && !crate::cleanup::protected_paths::ProtectedPathRegistry::is_protected_lexical(path)
+    }
+
+    /// A folder that holds the user's own files (templates, recent files,
+    /// unsaved documents) is never offered whole. Its other subfolders are
+    /// offered one by one instead, and the personal ones stay out of the list.
+    fn set_aside_personal_files(candidates: Vec<LeftoverCandidate>) -> Vec<LeftoverCandidate> {
+        let mut out = Vec::new();
+        for candidate in candidates {
+            let path = PathBuf::from(&candidate.path_or_key);
+            let Some(reason) = personal_content(&path) else {
+                out.push(candidate);
+                continue;
+            };
+            log::info!(
+                "Leftover {} holds the user's own files ({}); offering its other subfolders only",
+                candidate.path_or_key,
+                reason
+            );
+            let Ok(entries) = std::fs::read_dir(&path) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let child = entry.path();
+                if !child.is_dir() || personal_content(&child).is_some() {
+                    continue;
+                }
+                let key = child.to_string_lossy().to_string();
+                if out
+                    .iter()
+                    .any(|r: &LeftoverCandidate| r.path_or_key.eq_ignore_ascii_case(&key))
+                {
+                    continue;
+                }
+                let (size, count) = Self::calculate_dir_metrics(&child);
+                out.push(LeftoverCandidate {
+                    id: format!("fs:{}", key),
+                    path_or_key: key,
+                    kind: LeftoverKind::Filesystem,
+                    size_bytes: size,
+                    item_count: count,
+                    confidence: candidate.confidence,
+                    description: format!(
+                        "{} (part of a folder that also holds your own files, which are kept)",
+                        candidate.description
+                    ),
+                });
+            }
+        }
+        out
     }
 }

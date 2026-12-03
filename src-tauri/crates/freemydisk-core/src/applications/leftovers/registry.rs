@@ -1,3 +1,6 @@
+#[cfg(target_os = "windows")]
+use super::clues::relative_candidates;
+use super::clues::AppClues;
 use super::models::LeftoverCandidate;
 #[cfg(target_os = "windows")]
 use super::models::{LeftoverConfidence, LeftoverKind};
@@ -60,20 +63,21 @@ impl RegistryLeftoverScanner {
     }
 
     /// Scans for residual registry keys belonging to an uninstalled application
-    pub fn scan_for_app(app_name: &str, publisher: Option<&str>) -> Vec<LeftoverCandidate> {
+    pub fn scan_for_app(clues: &AppClues) -> Vec<LeftoverCandidate> {
         #[cfg(target_os = "windows")]
         {
-            Self::scan_for_app_windows(app_name, publisher)
+            Self::scan_for_app_windows(clues)
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = (app_name, publisher);
+            let _ = clues;
             Vec::new()
         }
     }
 
     #[cfg(target_os = "windows")]
-    fn scan_for_app_windows(app_name: &str, publisher: Option<&str>) -> Vec<LeftoverCandidate> {
+    fn scan_for_app_windows(clues: &AppClues) -> Vec<LeftoverCandidate> {
+        let app_name = clues.app_name.as_str();
         use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
         use winreg::RegKey;
 
@@ -122,14 +126,27 @@ impl RegistryLeftoverScanner {
                 });
             }
 
-            // 2. Publisher Subkey (e.g. Software\Publisher\App)
-            if let Some(pub_name) = publisher {
+            // 2. Publisher Subkey (e.g. Software\Publisher\App), with the registered
+            // publisher name and without its company suffix
+            let publishers: Vec<String> = clues
+                .publisher
+                .iter()
+                .cloned()
+                .chain(clues.vendor())
+                .collect();
+            for pub_name in publishers.iter().map(String::as_str) {
                 if let Ok(pub_key) = key.open_subkey_with_flags(pub_name, KEY_READ) {
                     if let Ok(app_in_pub) = pub_key.open_subkey_with_flags(app_name, KEY_READ) {
                         let subkey_count = app_in_pub.enum_keys().count() as u64;
                         let val_count = app_in_pub.enum_values().count() as u64;
                         let full_path =
                             format!(r"{}\{}\{}\{}", hkey_name, subpath, pub_name, app_name);
+                        if results
+                            .iter()
+                            .any(|r| r.path_or_key.eq_ignore_ascii_case(&full_path))
+                        {
+                            continue;
+                        }
 
                         results.push(LeftoverCandidate {
                             id: format!("reg:{}", full_path),
@@ -145,7 +162,49 @@ impl RegistryLeftoverScanner {
                 }
             }
 
-            // 3. Scan subkeys for close name matches
+            // 3. Keys named after the install folder or its vendor and product.
+            // Keys the leftover policy does not allow (anything under Microsoft,
+            // for example) are never offered.
+            for candidate in relative_candidates(clues) {
+                let rel = candidate.segments.join("\\");
+                let full_path = format!(r"{}\{}\{}", hkey_name, subpath, rel);
+                if freemydisk_platform::registry_policy::validate_leftover_key(&full_path).is_err()
+                    || results
+                        .iter()
+                        .any(|r| r.path_or_key.eq_ignore_ascii_case(&full_path))
+                {
+                    continue;
+                }
+                let Ok(found) = key.open_subkey_with_flags(&rel, KEY_READ) else {
+                    continue;
+                };
+                let subkey_count = found.enum_keys().count() as u64;
+                let val_count = found.enum_values().count() as u64;
+                let shared = Self::is_shared_vendor_key(&found)
+                    || candidate
+                        .vendor
+                        .as_deref()
+                        .is_some_and(|v| clues.vendor_still_installed(v));
+                results.push(LeftoverCandidate {
+                    id: format!("reg:{}", full_path),
+                    path_or_key: full_path,
+                    kind: LeftoverKind::Registry,
+                    size_bytes: (subkey_count + val_count).max(1) * 1024,
+                    item_count: (subkey_count + val_count).max(1),
+                    confidence: if shared {
+                        LeftoverConfidence::Medium
+                    } else {
+                        LeftoverConfidence::High
+                    },
+                    description: if shared {
+                        "Registry key named after the install folder; other apps from this vendor are still installed".to_string()
+                    } else {
+                        "Registry key named after the install folder".to_string()
+                    },
+                });
+            }
+
+            // 4. Scan subkeys for close name matches
             for key_name in key.enum_keys().flatten() {
                 let lower_name = key_name.to_lowercase();
                 if Self::get_registry_whitelist().contains(lower_name.as_str()) {
