@@ -289,6 +289,6 @@ Search existing issues first — a 👍 on an existing issue helps us prioritise
 
 Every merged contribution — code, rules, translations, docs or a well-reproduced bug — is credited in the release notes. Significant contributors are invited to help maintain the project.
 
-By contributing, you agree that your contributions are licensed under the [GPL-3.0](LICENSE). The FreeMyDisk name and logo are covered by [TRADEMARK.md](TRADEMARK.md).
+By contributing, you agree that your contributions are licensed under the [GPL-3.0](LICENSE). How the FreeMyDisk name and logo may be used is described in [TRADEMARK.md](TRADEMARK.md).
 
 **Thank you for helping people get their disk space back — safely.** 💙

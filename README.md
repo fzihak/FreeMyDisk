@@ -255,6 +255,6 @@ If FreeMyDisk freed some space for you, a star or a follow on Product Hunt helps
 
 <div align="center">
 
-**[GPL-3.0](LICENSE)** · Name and logo: [TRADEMARK.md](TRADEMARK.md) · Made by [@fzihak](https://github.com/fzihak)
+**[GPL-3.0](LICENSE)** · Name and logo use: [TRADEMARK.md](TRADEMARK.md) · Made by [@fzihak](https://github.com/fzihak)
 
 </div>

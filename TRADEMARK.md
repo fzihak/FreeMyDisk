@@ -1,14 +1,21 @@
-# FreeMyDisk Trademark Policy
+# Name and Logo Use
 
-The name **"FreeMyDisk"**, the FreeMyDisk logo, icon, and associated visual branding are trademarks of **Foysal Zihak** (`fzihak`).
+The code of FreeMyDisk is licensed under **GPL-3.0-only**. You may fork, modify and redistribute it under the terms of that license. This page is only about the project's name and logo, which the license does not cover.
 
-The source code of FreeMyDisk is licensed under **GPL-3.0-only**. You are free to fork, modify, and redistribute the code under the terms of the GNU General Public License.
+## What this page claims, and what it does not
 
-However, you may **NOT** use the "FreeMyDisk" name, logo, or brand identity on modified versions, forks, or downstream distributions without explicit written permission from the author. This policy is strictly enforced to prevent user confusion between the official project and third-party builds.
+- "FreeMyDisk" is the name this project uses for its app, website and releases. The logo, app icon and other visual assets in this repository were made for this project by Foysal Zihak (`fzihak`).
+- The name is **not a registered trademark**. This page does not claim exclusive rights to the words "Free My Disk", and it does not apply to anyone else's software.
+- An older, unrelated disk cleaner written in Visual Basic 6 was also called "FreeMyDisk". This project has no connection to it, and nothing here concerns that program or its authors.
 
-### Requirements for Modified Versions and Forks
+## A request for forks and modified versions
 
-If you distribute a modified version or fork of this software, you must:
-1. **Choose a distinctly different name** for your distribution that does not contain "FreeMyDisk" or confusingly similar variations.
-2. **Remove or replace all FreeMyDisk branding**, including logos, app icons, and identity assets.
-3. **Clearly state** in your documentation and user interface that your software is a modified fork and is not endorsed by or affiliated with the official FreeMyDisk project.
+So that users can tell official releases from other builds, please:
+
+1. **Use a different name** for a modified version you distribute, rather than "FreeMyDisk".
+2. **Replace the logo and app icon** with your own.
+3. **Say that your version is a fork** and is not the official FreeMyDisk release.
+
+Unmodified copies of an official release may be shared under its original name. Writing about the project, linking to it or comparing it with other tools by name is fine.
+
+Questions: open an issue at <https://github.com/fzihak/FreeMyDisk/issues>.
