@@ -30,6 +30,11 @@ import { Page, PageHeader, Card, StatCard, Badge, riskTone, FilterTabs, ActionBa
 import { LiveScanProgressWidget } from "@/components/shared/LiveScanProgressWidget";
 import { ProjectArtifactsView } from "@/components/cleanup/ProjectArtifactsView";
 import { AiAndToolchainsView } from "@/components/cleanup/AiAndToolchainsView";
+import {
+  FailedTrashDialog,
+  failedTrashItems,
+  type FailedTrashItem,
+} from "@/components/cleanup/FailedTrashDialog";
 import { useCleanupScanStore } from "@/stores/cleanup-scan-store";
 import type { RuleScanSummary } from "@/types/cleanup";
 import { describeDisposal } from "@/utils/disposal";
@@ -71,13 +76,8 @@ export const CleanupPage: React.FC = () => {
   const [mainTab, setMainTab] = useState<"system" | "projects" | "aiAndToolchains">("system");
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
 
-  // Manual Follow-up Modal for failed trash
-  // Items the Recycle Bin refused, handled one after another.
-  const [failedQueue, setFailedQueue] = useState<string[]>([]);
-  const [failedTotal, setFailedTotal] = useState(0);
-  const manualConflictPath = failedQueue[0] ?? null;
-  const resolveCurrentConflict = () => setFailedQueue((queue) => queue.slice(1));
-  const [resolvingPath, setResolvingPath] = useState(false);
+  // Items the Recycle Bin refused, shown together so the user decides once.
+  const [failedItems, setFailedItems] = useState<FailedTrashItem[]>([]);
 
   const formatBytes = (bytes: number): string => {
     if (!bytes || bytes === 0) return "0 B";
@@ -211,10 +211,9 @@ export const CleanupPage: React.FC = () => {
       if (failedTrash.length > 0) {
         toast.warning(
           t.cleanup.trashFailedTitle,
-          `${failedTrash.length} items require manual disposal decisions.`
+          fill(t.cleanup.trashFailedListDesc, { count: failedTrash.length })
         );
-        setFailedQueue(failedTrash);
-        setFailedTotal(failedTrash.length);
+        setFailedItems(failedTrashItems(result.results, failedTrash));
       } else {
         toast.success(
           t.cleanup.cleanComplete,
@@ -246,38 +245,6 @@ export const CleanupPage: React.FC = () => {
       handleScan();
     } catch (e) {
       toast.error(t.cleanup.closeFailedTitle, String(e));
-    }
-  };
-
-  const handleRetryTrash = async (path: string) => {
-    setResolvingPath(true);
-    try {
-      const outcome = await invoke<DisposalItemResult>("retry_failed_trash", { path });
-      if (outcome.success) {
-        resolveCurrentConflict();
-      } else {
-        toast.error(t.cleanup.trashFailedTitle, outcome.error ?? "");
-      }
-    } catch (e) {
-      toast.error(t.cleanup.retryFailedTitle, String(e));
-    } finally {
-      setResolvingPath(false);
-    }
-  };
-
-  const handleForceDelete = async (path: string) => {
-    setResolvingPath(true);
-    try {
-      const outcome = await invoke<DisposalItemResult>("force_delete_permanently", { path });
-      if (outcome.success) {
-        resolveCurrentConflict();
-      } else {
-        toast.error(t.cleanup.trashFailedTitle, outcome.error ?? "");
-      }
-    } catch (e) {
-      toast.error(t.cleanup.permanentDeleteFailedTitle, String(e));
-    } finally {
-      setResolvingPath(false);
     }
   };
 
@@ -808,46 +775,15 @@ export const CleanupPage: React.FC = () => {
         </div>
       )}
 
-      {/* Manual Conflict Modal for Failed Trash Deletions */}
-      {manualConflictPath && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <Card className="max-w-lg w-full p-6 space-y-4 shadow-xl">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-[var(--fill-subtle)] border border-[var(--border-card)] flex items-center justify-center text-[var(--brand-amber)] shrink-0">
-                <Warning20Filled className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-[var(--text-primary)] text-base">
-                  {t.cleanup.trashFailedTitle}
-                  {failedTotal > 1 && (
-                    <span className="ml-2 font-ibm-mono text-xs text-[var(--text-muted)]">
-                      {failedTotal - failedQueue.length + 1} / {failedTotal}
-                    </span>
-                  )}
-                </h3>
-                <p className="text-sm text-[var(--text-secondary)]">{t.cleanup.trashFailedDesc}</p>
-              </div>
-            </div>
-
-            <div className="px-3 py-2 rounded-md bg-[var(--fill-subtle)] border border-[var(--border-card)] font-code text-xs text-[var(--text-secondary)] break-all select-all">
-              {manualConflictPath}
-            </div>
-
-            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{t.cleanup.trashFailedHelp}</p>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <WinUIButton variant="standard" onClick={resolveCurrentConflict} disabled={resolvingPath}>
-                {t.cleanup.keepFileAction}
-              </WinUIButton>
-              <WinUIButton variant="standard" onClick={() => handleRetryTrash(manualConflictPath)} disabled={resolvingPath}>
-                {t.cleanup.retryTrash}
-              </WinUIButton>
-              <WinUIButton variant="danger" onClick={() => handleForceDelete(manualConflictPath)} disabled={resolvingPath}>
-                {t.cleanup.permanentDeleteAction}
-              </WinUIButton>
-            </div>
-          </Card>
-        </div>
+      {failedItems.length > 0 && (
+        <FailedTrashDialog
+          items={failedItems}
+          onChange={setFailedItems}
+          onClose={() => {
+            setFailedItems([]);
+            handleScan();
+          }}
+        />
       )}
     </Page>
   );

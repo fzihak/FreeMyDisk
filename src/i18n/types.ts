@@ -295,6 +295,13 @@ export interface TranslationSchema {
     retryTrash: string;
     permanentDeleteAction: string;
     keepFileAction: string;
+    trashFailedListDesc: string;
+    inUseHint: string;
+    adminHint: string;
+    keepAllAction: string;
+    statusRecycled: string;
+    statusDeleted: string;
+    statusPartlyDeleted: string;
     tabSystemCleaners: string;
     tabDeveloperProjects: string;
     tabAiAndToolchains: string;
