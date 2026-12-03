@@ -79,7 +79,7 @@ impl ElevatedClient {
         if !freemydisk_platform::helper_trust::is_trusted_helper_location(&helper_path) {
             return Err(CoreError::Platform(
                 freemydisk_platform::traits::PlatformError::PermissionDenied(
-                    "Administrator features need FreeMyDisk installed for all users (in Program Files). This copy is installed in a folder your account can change, so its administrator helper is not started. Reinstall FreeMyDisk and choose \"Install for anyone using this computer\"."
+                    "Administrator features need FreeMyDisk installed for all users (in Program Files). This copy is installed in a folder your account can change, so its administrator helper is not started. Install the latest FreeMyDisk release, which installs for all users."
                         .to_string(),
                 ),
             ));

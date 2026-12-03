@@ -68,7 +68,7 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "both",
+        "installMode": "perMachine",
         "installerHooks": "windows/hooks.nsh",
         "headerImage": "icons/nsis/installer-header.bmp",
         "sidebarImage": "icons/nsis/installer-sidebar.bmp",
