@@ -2442,6 +2442,14 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            // One line per start, so the log always shows which version ran
+            // and with which rights, even when nothing else was logged.
+            log::info!(
+                "FreeMyDisk {} started (administrator: {}, architecture: {})",
+                app.package_info().version,
+                is_app_elevated(),
+                std::env::consts::ARCH
+            );
             let journal = app
                 .path()
                 .app_data_dir()
