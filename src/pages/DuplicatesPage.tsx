@@ -24,6 +24,13 @@ import {
   Dismiss16Regular,
 } from "@fluentui/react-icons";
 import { describeDisposal } from "@/utils/disposal";
+import {
+  FailedTrashDialog,
+  failedTrashItems,
+  normalizePath,
+  resolvedPaths,
+  type FailedTrashItem,
+} from "@/components/cleanup/FailedTrashDialog";
 import { selectedSavingsBytes } from "@/utils/duplicate-savings";
 
 interface StorageVolumeInfo {
@@ -88,7 +95,7 @@ interface DisposalSummary {
   total_freed_bytes: number;
   recycled_bytes?: number;
   failed_trash_paths: string[];
-  results: { path: string; success: boolean; error: string | null }[];
+  results: { path: string; success: boolean; bytes_freed: number; route_used: string; error?: string | null }[];
 }
 
 // Windows-managed files that must never be offered for deletion, even if a
@@ -203,6 +210,34 @@ export const DuplicatesPage: React.FC = () => {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState<"files" | "folders">("files");
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
+  // Items the Recycle Bin refused, and whether they are files or folders.
+  const [failedItems, setFailedItems] = useState<FailedTrashItem[]>([]);
+  const [failedKind, setFailedKind] = useState<"files" | "folders">("files");
+
+  /** Drops removed copies from the file groups; groups left with one copy go. */
+  const removeDuplicateFiles = (removed: Set<string>) => {
+    if (removed.size === 0) return;
+    setScanResult((prev) => {
+      if (!prev) return prev;
+      const groups = prev.groups
+        .map((group) => {
+          const files = group.files.filter((f) => !removed.has(normalizePath(f.path)));
+          return {
+            ...group,
+            files,
+            potential_savings_bytes: Math.max(0, (files.length - 1) * group.file_size),
+          };
+        })
+        .filter((g) => g.files.length > 1);
+      return {
+        ...prev,
+        total_groups: groups.length,
+        total_duplicate_files: groups.reduce((acc, g) => acc + g.files.length, 0),
+        total_potential_savings: groups.reduce((acc, g) => acc + g.potential_savings_bytes, 0),
+        groups,
+      };
+    });
+  };
 
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return "0 B";
@@ -354,33 +389,18 @@ export const DuplicatesPage: React.FC = () => {
       });
       setDisposalSummary(summary);
 
-      const normalize = (p: string) => p.replace(/\\/g, "/").toLowerCase();
-      const successfulSet = new Set(
-        summary.results.filter((r) => r.success).map((r) => normalize(r.path))
+      removeDuplicateFiles(
+        new Set(summary.results.filter((r) => r.success).map((r) => normalizePath(r.path)))
       );
-      const nextGroups = scanResult.groups
-        .map((group) => {
-          const remainingFiles = group.files.filter((f) => !successfulSet.has(normalize(f.path)));
-          return {
-            ...group,
-            files: remainingFiles,
-            potential_savings_bytes: Math.max(0, (remainingFiles.length - 1) * group.file_size),
-          };
-        })
-        .filter((g) => g.files.length > 1);
-
-      setScanResult({
-        ...scanResult,
-        total_groups: nextGroups.length,
-        total_duplicate_files: nextGroups.reduce((acc, g) => acc + g.files.length, 0),
-        total_potential_savings: nextGroups.reduce((acc, g) => acc + g.potential_savings_bytes, 0),
-        groups: nextGroups,
-      });
-
-      if (summary.failed_items > 0) {
+      const refused = failedTrashItems(summary.results, summary.failed_trash_paths || []);
+      if (refused.length > 0) {
+        setFailedKind("files");
+        setFailedItems(refused);
+      }
+      if (summary.failed_items > refused.length) {
         toast.warning(
           t.cleanup.trashFailedTitle,
-          `${summary.failed_items} / ${summary.total_requested_items}`
+          `${summary.failed_items - refused.length} / ${summary.total_requested_items}`
         );
       }
       if (summary.successful_items > 0) {
@@ -416,10 +436,15 @@ export const DuplicatesPage: React.FC = () => {
     try {
       const summary = await invoke<DisposalSummary>("trash_duplicate_folders", { groups });
       setDisposalSummary(summary);
-      if (summary.failed_items > 0) {
+      const refused = failedTrashItems(summary.results, summary.failed_trash_paths || []);
+      if (refused.length > 0) {
+        setFailedKind("folders");
+        setFailedItems(refused);
+      }
+      if (summary.failed_items > refused.length) {
         toast.warning(
           t.cleanup.trashFailedTitle,
-          `${summary.failed_items} / ${summary.total_requested_items}`
+          `${summary.failed_items - refused.length} / ${summary.total_requested_items}`
         );
       }
       if (summary.successful_items > 0) {
@@ -1036,6 +1061,18 @@ export const DuplicatesPage: React.FC = () => {
             </div>
           </Card>
         </div>
+      )}
+      {failedItems.length > 0 && (
+        <FailedTrashDialog
+          items={failedItems}
+          onChange={setFailedItems}
+          onClose={(items) => {
+            const removed = resolvedPaths(items);
+            setFailedItems([]);
+            if (failedKind === "files") removeDuplicateFiles(removed);
+            else if (removed.size > 0) handleScan();
+          }}
+        />
       )}
     </Page>
   );
