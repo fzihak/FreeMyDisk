@@ -371,7 +371,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
         prev.map((r) => (cleaned.has(r.rule_id) ? { ...r, total_bytes: 0, total_items: 0 } : r))
       );
       loadInitialData();
-      toast.success(t.cleanup.cleanComplete, describeDisposal(summary, t, formatBytes));
+      if ((summary.failed_items ?? 0) > 0) {
+        // Some items stayed: the card below lists why (in use, needs administrator).
+        toast.warning(
+          t.cleanup.cleanComplete,
+          `${describeDisposal(summary, t, formatBytes)} · ${fill(t.dashboard.lastCleanFailed, {
+            count: summary.failed_items ?? 0,
+          })}`
+        );
+      } else {
+        toast.success(t.cleanup.cleanComplete, describeDisposal(summary, t, formatBytes));
+      }
     } catch (e) {
       console.error("Instant clean failed:", e);
       toast.error(t.common.error, String(e));

@@ -214,6 +214,13 @@ export const CleanupPage: React.FC = () => {
           fill(t.cleanup.trashFailedListDesc, { count: failedTrash.length })
         );
         setFailedItems(failedTrashItems(result.results, failedTrash));
+      } else if (result.failed_items > 0) {
+        // Not refused by the bin but still left (protected, partly in use...):
+        // the summary card shows the count.
+        toast.warning(
+          t.cleanup.cleanComplete,
+          `${describeDisposal(result, t, formatBytes)} · ${result.failed_items} / ${result.total_requested_items}`
+        );
       } else {
         toast.success(
           t.cleanup.cleanComplete,
