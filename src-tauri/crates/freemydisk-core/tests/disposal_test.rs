@@ -391,3 +391,28 @@ fn trash_failure_reason_reports_files_held_open() {
     assert_eq!(trash_failure_reason(&file), "in_use");
     drop(held);
 }
+
+#[test]
+fn leftover_clean_reports_items_the_recycle_bin_refused() {
+    use freemydisk_core::applications::LeftoverScanner;
+    let dir = tempdir().unwrap();
+    let journal = CrashRecoveryJournal::open(&dir.path().join("j.db")).unwrap();
+    let leftover = dir.path().join("OldApp");
+    fs::create_dir(&leftover).unwrap();
+    fs::write(leftover.join("settings.ini"), b"x").unwrap();
+
+    let platform = MockDisposalPlatform::new(true);
+    let summary = LeftoverScanner::clean_items(
+        &[leftover.to_string_lossy().to_string()],
+        false,
+        &platform,
+        &journal,
+        &dir.path().join("locks"),
+    )
+    .unwrap();
+
+    assert_eq!(summary.refused_by_trash.len(), 1);
+    assert_eq!(summary.refused_by_trash[0].path, leftover);
+    assert_eq!(summary.refused_by_trash[0].route_used, "trash");
+    assert!(leftover.exists(), "nothing is deleted when the bin refuses");
+}

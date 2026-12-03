@@ -4,6 +4,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useI18nStore } from "@/i18n";
 import { toast } from "@/stores/toast-store";
 import { describeDisposal } from "@/utils/disposal";
+import { FailedTrashDialog, type FailedTrashItem } from "@/components/cleanup/FailedTrashDialog";
 import { WinUIButton } from "@/components/winui/WinUIButton";
 import { Page, PageHeader, Card, StatCard, Badge, ProgressBar, FilterTabs, EmptyState, ActionBar } from "@/components/ui";
 import {
@@ -115,6 +116,8 @@ interface LeftoverCleanSummary {
   registry_backup_dir?: string | null;
   /** Bytes moved to the Recycle Bin. */
   recycled_bytes?: number;
+  /** Items the Recycle Bin refused, with the reason (also listed in `failed`). */
+  refused_by_trash?: { path: string; error?: string | null }[];
 }
 
 export interface UninstallResult {
@@ -143,6 +146,8 @@ export const ApplicationsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<"size" | "name" | "date">("size");
   const [notification, setNotification] = useState<string | null>(null);
+  // Leftovers the Recycle Bin refused: retry, delete permanently or keep.
+  const [failedItems, setFailedItems] = useState<FailedTrashItem[]>([]);
 
   const [closingAppId, setClosingAppId] = useState<string | null>(null);
   const [huntingAppId, setHuntingAppId] = useState<string | null>(null);
@@ -237,11 +242,16 @@ export const ApplicationsPage: React.FC = () => {
   };
 
   const reportLeftoverClean = (summary: LeftoverCleanSummary) => {
-    if (summary.failed.length > 0) {
+    const refused = summary.refused_by_trash ?? [];
+    if (refused.length > 0) {
+      setFailedItems(refused.map((r) => ({ path: r.path, error: r.error, status: "pending" })));
+    }
+    const otherFailures = summary.failed.length - refused.length;
+    if (otherFailures > 0) {
       const attempted =
         summary.failed.length + summary.removed_folders + summary.removed_registry_keys;
-      toast.warning(t.cleanup.trashFailedTitle, `${summary.failed.length} / ${attempted}`);
-    } else {
+      toast.warning(t.cleanup.trashFailedTitle, `${otherFailures} / ${attempted}`);
+    } else if (refused.length === 0) {
       toast.success(
         t.applications.cleanLeftovers,
         describeDisposal(
@@ -1205,6 +1215,16 @@ export const ApplicationsPage: React.FC = () => {
             </div>
           </Card>
         </div>
+      )}
+      {failedItems.length > 0 && (
+        <FailedTrashDialog
+          items={failedItems}
+          onChange={setFailedItems}
+          onClose={(items) => {
+            setFailedItems([]);
+            if (items.some((i) => i.status !== "pending")) handleScanLeftovers();
+          }}
+        />
       )}
     </Page>
   );

@@ -1708,6 +1708,10 @@ async fn clean_leftovers_safe(
     .await
     .map_err(ipc_error)?;
     if let Ok(ref summary) = res {
+        let failed_trash = app.state::<FailedTrashRegistry>().inner().clone();
+        for refused in &summary.refused_by_trash {
+            failed_trash.record_item(refused);
+        }
         let failed: HashSet<String> = summary.failed.iter().map(|f| f.to_lowercase()).collect();
         scanned.forget(paths.iter().filter(|p| !failed.contains(&p.to_lowercase())));
     }

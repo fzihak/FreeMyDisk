@@ -26,6 +26,10 @@ pub struct LeftoverCleanSummary {
     /// Bytes moved to the Recycle Bin (still on disk until it is emptied).
     #[serde(default)]
     pub recycled_bytes: u64,
+    /// Folders and files the Recycle Bin refused (also listed in `failed`), with
+    /// the reason, so the user can retry or delete them permanently.
+    #[serde(default)]
+    pub refused_by_trash: Vec<crate::cleanup::disposal::DisposalItemResult>,
 }
 
 pub struct LeftoverScanner;
@@ -212,6 +216,11 @@ impl LeftoverScanner {
                     .filter(|r| !r.success)
                     .map(|r| r.path.to_string_lossy().to_string()),
             );
+            summary.refused_by_trash = disposal
+                .results
+                .into_iter()
+                .filter(|r| disposal.failed_trash_paths.contains(&r.path))
+                .collect();
         }
 
         Ok(summary)
