@@ -30,6 +30,17 @@ pub struct PrivacyItem {
     pub paths: Vec<String>,
 }
 
+/// What a privacy clean did, including what it had to leave alone.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PrivacyCleanResult {
+    pub reclaimed_bytes: u64,
+    /// Browsers whose history or cookies were skipped because the browser is
+    /// running and holds those databases locked.
+    pub skipped_browser_running: Vec<String>,
+    /// Items only partly removed because some of their files are in use.
+    pub incomplete_items: usize,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PrivacyScanResult {
     pub items: Vec<PrivacyItem>,
@@ -150,7 +161,7 @@ impl PrivacyService {
         &self,
         item_ids: &[String],
         whitelist_domains: &[String],
-    ) -> Result<u64, String> {
+    ) -> Result<PrivacyCleanResult, String> {
         self.clean_privacy_items_with_progress(item_ids, whitelist_domains, |_| {})
     }
 
@@ -159,7 +170,7 @@ impl PrivacyService {
         item_ids: &[String],
         whitelist_domains: &[String],
         mut on_progress: F,
-    ) -> Result<u64, String>
+    ) -> Result<PrivacyCleanResult, String>
     where
         F: FnMut(crate::shared::progress::AppScanProgress),
     {
@@ -182,6 +193,8 @@ impl PrivacyService {
             .collect();
         let total_count = matched_items.len().max(1);
         let mut total_reclaimed = 0u64;
+        let mut skipped_browser_running: Vec<String> = Vec::new();
+        let mut incomplete_items = 0usize;
 
         for (idx, item) in matched_items.into_iter().enumerate() {
             let pct = (10 + ((idx as f32 / total_count as f32) * 85.0) as u8).min(95);
@@ -200,6 +213,10 @@ impl PrivacyService {
                 && (item.category == PrivacyCategoryKind::History
                     || item.category == PrivacyCategoryKind::Cookies)
             {
+                // Never silent: the user must learn this data is still there.
+                if !skipped_browser_running.contains(&item.browser_name) {
+                    skipped_browser_running.push(item.browser_name.clone());
+                }
                 continue;
             }
 
@@ -227,6 +244,7 @@ impl PrivacyService {
                 continue;
             }
 
+            let mut item_incomplete = false;
             for p_str in &item.paths {
                 let path = Path::new(p_str);
                 if !path.exists() {
@@ -248,8 +266,12 @@ impl PrivacyService {
                     crate::cleanup::disposal::execute_tolerant_permanent_delete(path, &cancel);
                 if let Some(e) = err {
                     log::warn!("Privacy item not fully removed {}: {}", path.display(), e);
+                    item_incomplete = true;
                 }
                 total_reclaimed += freed;
+            }
+            if item_incomplete {
+                incomplete_items += 1;
             }
         }
 
@@ -274,7 +296,11 @@ impl PrivacyService {
             is_complete: true,
         });
 
-        Ok(total_reclaimed)
+        Ok(PrivacyCleanResult {
+            reclaimed_bytes: total_reclaimed,
+            skipped_browser_running,
+            incomplete_items,
+        })
     }
 
     fn inspect_chromium_profile(&self, prof: &RawBrowserProfile, items: &mut Vec<PrivacyItem>) {

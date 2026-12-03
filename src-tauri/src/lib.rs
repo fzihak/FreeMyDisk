@@ -2149,7 +2149,7 @@ async fn clean_privacy_data(
     itemIds: Option<Vec<String>>,
     whitelist_domains: Option<Vec<String>>,
     whitelistDomains: Option<Vec<String>>,
-) -> Result<u64, String> {
+) -> Result<freemydisk_core::privacy::PrivacyCleanResult, String> {
     let ids = item_ids.or(itemIds).unwrap_or_default();
     let domains = whitelist_domains.or(whitelistDomains).unwrap_or_default();
     let res = tauri::async_runtime::spawn_blocking(move || {

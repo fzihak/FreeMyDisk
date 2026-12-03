@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18nStore } from "@/i18n";
+import { toast } from "@/stores/toast-store";
 import { useScanProgress, useScanProgressStore } from "@/stores/scan-progress-store";
 import { WinUIButton } from "@/components/winui/WinUIButton";
 import { Page, PageHeader, Card, StatCard, Badge, ProgressBar, FilterTabs, EmptyState, ActionBar } from "@/components/ui";
@@ -121,6 +122,16 @@ const TriCheckbox: React.FC<{
   );
 };
 
+/** Fills `{name}` placeholders in a translated string. */
+const fill = (template: string, vars: Record<string, string | number>): string =>
+  template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+
+interface PrivacyCleanResult {
+  reclaimed_bytes: number;
+  skipped_browser_running: string[];
+  incomplete_items: number;
+}
+
 export const PrivacyPage: React.FC = () => {
   const { t } = useI18nStore();
   const [scanResult, setScanResult] = useState<PrivacyScanResult | null>(null);
@@ -181,7 +192,7 @@ export const PrivacyPage: React.FC = () => {
       setSelectedItemIds(initialSelected);
     } catch (e) {
       console.error("Failed to scan privacy data:", e);
-      setStatusMessage(`Scan failed: ${e}`);
+      setStatusMessage(fill(t.privacy.scanFailedStatus, { error: String(e) }));
     } finally {
       setLoading(false);
     }
@@ -196,16 +207,30 @@ export const PrivacyPage: React.FC = () => {
     setCleaning(true);
     try {
       const ids = Array.from(selectedItemIds);
-      const reclaimed = await invoke<number>("clean_privacy_data", {
+      const result = await invoke<PrivacyCleanResult>("clean_privacy_data", {
         itemIds: ids,
         whitelistDomains,
       });
-      setStatusMessage(`Cleaned privacy data and safely freed ${formatBytes(reclaimed)}.`);
-      setTimeout(() => setStatusMessage(null), 5000);
+      const parts = [fill(t.privacy.cleanedStatus, { size: formatBytes(result.reclaimed_bytes) })];
+      if (result.incomplete_items > 0) {
+        parts.push(fill(t.privacy.incompleteStatus, { count: result.incomplete_items }));
+      }
+      if (result.skipped_browser_running.length > 0) {
+        // Kept on screen: the user believes this data is gone, and it is not.
+        const skipped = fill(t.privacy.skippedRunningStatus, {
+          browsers: result.skipped_browser_running.join(", "),
+        });
+        parts.push(skipped);
+        toast.warning(t.privacy.title, skipped);
+        setStatusMessage(parts.join(" "));
+      } else {
+        setStatusMessage(parts.join(" "));
+        setTimeout(() => setStatusMessage(null), 5000);
+      }
       handleScan();
     } catch (e) {
       console.error("Failed to clean privacy data:", e);
-      setStatusMessage(`Cleaning failed: ${e}`);
+      setStatusMessage(fill(t.privacy.cleanFailedStatus, { error: String(e) }));
     } finally {
       setCleaning(false);
     }
@@ -215,14 +240,14 @@ export const PrivacyPage: React.FC = () => {
     setClosingBrowsers(true);
     try {
       const closed = await invoke<number>("close_running_browsers");
-      setStatusMessage(`Closed ${closed} active browser processes. Rescanning privacy items...`);
+      setStatusMessage(fill(t.privacy.browsersClosedStatus, { count: closed }));
       setTimeout(() => setStatusMessage(null), 5000);
       setTimeout(() => {
         handleScan();
       }, 500);
     } catch (e) {
       console.error("Failed to close browsers:", e);
-      setStatusMessage(`Failed to close browsers: ${e}`);
+      setStatusMessage(fill(t.privacy.closeBrowsersFailedStatus, { error: String(e) }));
     } finally {
       setClosingBrowsers(false);
     }

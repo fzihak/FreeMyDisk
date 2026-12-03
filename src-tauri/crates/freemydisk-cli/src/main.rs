@@ -2100,35 +2100,45 @@ fn handle_privacy(
         }
 
         match service.clean_privacy_items(&target_ids, &whitelist) {
-            Ok(freed) => match format {
-                OutputFormat::Json => {
-                    #[derive(Serialize)]
-                    struct PrivacyCleanResult {
-                        items_cleaned: usize,
-                        bytes_reclaimed: u64,
+            Ok(result) => {
+                let freed = result.reclaimed_bytes;
+                if !result.skipped_browser_running.is_empty() {
+                    eprintln!(
+                        "{} History and cookies were not cleaned for {} because the browser is running. Close it and run again.",
+                        "Warning:".yellow(),
+                        result.skipped_browser_running.join(", ")
+                    );
+                }
+                match format {
+                    OutputFormat::Json => {
+                        #[derive(Serialize)]
+                        struct PrivacyCleanResult {
+                            items_cleaned: usize,
+                            bytes_reclaimed: u64,
+                        }
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&PrivacyCleanResult {
+                                items_cleaned: target_ids.len(),
+                                bytes_reclaimed: freed,
+                            })
+                            .unwrap()
+                        );
                     }
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&PrivacyCleanResult {
-                            items_cleaned: target_ids.len(),
-                            bytes_reclaimed: freed,
-                        })
-                        .unwrap()
-                    );
+                    OutputFormat::Csv => {
+                        println!("ItemsCleaned,BytesReclaimed");
+                        println!("{},{}", target_ids.len(), freed);
+                    }
+                    OutputFormat::Text => {
+                        println!(
+                            "{} Cleaned {} privacy traces, recovering {}.",
+                            "✓".green().bold(),
+                            target_ids.len().to_string().cyan().bold(),
+                            format_bytes(freed).green().bold()
+                        );
+                    }
                 }
-                OutputFormat::Csv => {
-                    println!("ItemsCleaned,BytesReclaimed");
-                    println!("{},{}", target_ids.len(), freed);
-                }
-                OutputFormat::Text => {
-                    println!(
-                        "{} Cleaned {} privacy traces, recovering {}.",
-                        "✓".green().bold(),
-                        target_ids.len().to_string().cyan().bold(),
-                        format_bytes(freed).green().bold()
-                    );
-                }
-            },
+            }
             Err(e) => {
                 eprintln!("{}: Privacy cleanup failed: {}", "Error".red().bold(), e);
                 std::process::exit(1);

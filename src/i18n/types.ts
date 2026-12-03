@@ -687,6 +687,13 @@ export interface TranslationSchema {
     title: string;
     subtitle: string;
     activeBrowserNotice: string;
+    cleanedStatus: string;
+    skippedRunningStatus: string;
+    incompleteStatus: string;
+    scanFailedStatus: string;
+    cleanFailedStatus: string;
+    browsersClosedStatus: string;
+    closeBrowsersFailedStatus: string;
     cookieWhitelist: string;
     searchPlaceholder: string;
     filterAll: string;

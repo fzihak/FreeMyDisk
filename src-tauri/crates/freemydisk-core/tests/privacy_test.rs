@@ -66,11 +66,12 @@ fn test_privacy_scanning_and_cleaning() {
 
     // Test clean privacy items
     let to_clean = vec![cache_item.id.clone(), "system:recent_activity".to_string()];
-    let reclaimed = service
+    let result = service
         .clean_privacy_items(&to_clean, &["google.com".to_string()])
         .expect("Clean should succeed");
 
-    assert!(reclaimed > 0);
+    assert!(result.reclaimed_bytes > 0);
+    assert!(result.skipped_browser_running.is_empty());
     assert!(*cleaned_activity.lock().unwrap());
     // Privacy data is deleted outright, not left recoverable in the Recycle Bin.
     assert!(!cache_dir.join("data_0").exists());
@@ -224,4 +225,37 @@ fn cookie_whitelist_keeps_only_whitelisted_hosts() {
         .collect();
     left.sort();
     assert_eq!(left, vec![".example.com", "example.com", "www.example.com"]);
+}
+
+#[test]
+fn history_of_a_running_browser_is_reported_as_skipped() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let profile_dir = temp_dir.path().join("Default");
+    std::fs::create_dir_all(&profile_dir).unwrap();
+    std::fs::write(profile_dir.join("History"), "sqlite history data").unwrap();
+
+    let service = PrivacyService::with_platform(Box::new(MockPrivacyPlatform {
+        profiles: vec![RawBrowserProfile {
+            browser_id: "chrome".to_string(),
+            browser_name: "Google Chrome".to_string(),
+            profile_name: "Default".to_string(),
+            profile_path: profile_dir.clone(),
+            is_running: true,
+        }],
+        cleaned_activity_called: Arc::new(Mutex::new(false)),
+    }));
+    let history = service
+        .scan_privacy_items()
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|i| i.category == PrivacyCategoryKind::History)
+        .unwrap();
+
+    let result = service.clean_privacy_items(&[history.id], &[]).unwrap();
+    assert_eq!(
+        result.skipped_browser_running,
+        vec!["Google Chrome".to_string()]
+    );
+    assert!(profile_dir.join("History").exists());
 }
