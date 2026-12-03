@@ -61,6 +61,7 @@ impl PlatformApplications for FakePlatform {
     fn run_uninstaller_and_wait(
         &self,
         _uninstall_string: &str,
+        _elevate: bool,
         _timeout: Duration,
         _stop: &AtomicBool,
         started: &dyn Fn(),
@@ -220,4 +221,26 @@ fn reports_each_step_in_order() {
             UninstallStage::ScanningLeftovers,
         ]
     );
+}
+
+#[test]
+fn failed_uninstaller_does_not_wait_the_full_grace_period() {
+    // Office Click-to-Run exits with 17001 at once when it lacks rights; the
+    // app stays registered. The wait must end after the short failure grace.
+    let platform = FakePlatform::new(Ok(UninstallerOutcome::Exited(17001)), usize::MAX);
+    let started = std::time::Instant::now();
+    let res = UninstallOrchestrator::uninstall_and_scan_with(
+        &platform,
+        &app(),
+        UninstallWait {
+            registration_grace: Duration::from_secs(600),
+            ..quick_wait()
+        },
+        &AtomicBool::new(false),
+        &|_| {},
+    )
+    .unwrap();
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert!(!res.success);
+    assert!(res.message.contains("17001"));
 }

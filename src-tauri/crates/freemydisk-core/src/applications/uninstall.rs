@@ -92,6 +92,23 @@ const MEASURE_EVERY: Duration = Duration::from_secs(3);
 /// Folders with more entries than this are not measured (too slow to repeat).
 const MEASURE_MAX_ENTRIES: usize = 300_000;
 
+/// True for apps registered for all users (under HKLM), whose uninstallers
+/// need administrator rights.
+fn needs_admin(app: &InstalledAppInfo) -> bool {
+    app.id.starts_with("hklm")
+}
+
+/// Exit codes that mean success: 0, and the Windows Installer codes for
+/// "success, restart required" (3010) and "restart started" (1641).
+fn is_success_code(code: u32) -> bool {
+    matches!(code, 0 | 1641 | 3010)
+}
+
+/// How long the registration may outlive an uninstaller that failed. A failed
+/// uninstaller rarely hands its work to another process, so the long wait is
+/// skipped.
+const FAILED_UNINSTALLER_GRACE: Duration = Duration::from_secs(15);
+
 /// The app's own install folder, when it can stand for the app's files: an
 /// existing folder that is not a drive root or a shared system folder.
 fn removal_folder(app: &InstalledAppInfo) -> Option<PathBuf> {
@@ -236,9 +253,13 @@ impl UninstallOrchestrator {
         // share of the install folder that is gone.
         let tracker = RemovalTracker::start(app);
         let outcome = platform
-            .run_uninstaller_and_wait(uninst_cmd, wait.process_timeout, stop, &|| {
-                progress(UninstallProgress::stage(UninstallStage::UninstallerRunning))
-            })
+            .run_uninstaller_and_wait(
+                uninst_cmd,
+                needs_admin(app),
+                wait.process_timeout,
+                stop,
+                &|| progress(UninstallProgress::stage(UninstallStage::UninstallerRunning)),
+            )
             .map_err(|e| e.to_string())?;
         log::info!("Uninstaller of '{}' finished: {:?}", app.name, outcome);
 
@@ -299,13 +320,20 @@ impl UninstallOrchestrator {
             })
         };
         report();
+        let wait = match outcome {
+            UninstallerOutcome::Exited(code) if !is_success_code(code) => UninstallWait {
+                registration_grace: wait.registration_grace.min(FAILED_UNINSTALLER_GRACE),
+                ..wait
+            },
+            _ => wait,
+        };
         if !Self::wait_until_unregistered(platform, &app.id, wait, stop, &mut report) {
             let message = match outcome {
                 _ if stop.load(Ordering::SeqCst) => format!(
                     "Stopped waiting for the uninstaller of '{}'. If it is still open, finish it, then scan for leftovers in Leftover Hunter.",
                     app.name
                 ),
-                UninstallerOutcome::Exited(code) if code != 0 => format!(
+                UninstallerOutcome::Exited(code) if !is_success_code(code) => format!(
                     "'{}' is still installed: its uninstaller ended with code {}. Nothing was cleaned.",
                     app.name, code
                 ),

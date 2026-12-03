@@ -744,6 +744,7 @@ impl PlatformApplications for WindowsApplicationsHandler {
     fn run_uninstaller_and_wait(
         &self,
         uninstall_string: &str,
+        elevate: bool,
         timeout: std::time::Duration,
         stop: &std::sync::atomic::AtomicBool,
         started: &dyn Fn(),
@@ -755,8 +756,17 @@ impl PlatformApplications for WindowsApplicationsHandler {
             ));
         }
         let (file, args) = WindowsApplicationsHandler::parse_uninstall_string(trimmed);
-        let process = match shell_execute_with_handle("open", &file, args.as_deref()) {
+        // Apps installed for all users are uninstalled with administrator rights,
+        // as Windows Settings does. Some uninstallers (Office Click-to-Run, for
+        // example) exit at once without a window when started without them.
+        let first = if elevate {
+            shell_execute_with_handle("runas", &file, args.as_deref())
+        } else {
+            shell_execute_with_handle("open", &file, args.as_deref())
+        };
+        let process = match first {
             Ok(h) => h,
+            Err(code) if elevate => return Err(launch_error(&file, code)),
             // Cancelling the UAC prompt, or a missing uninstaller, is final.
             Err(code) if is_final_launch_error(code) => return Err(launch_error(&file, code)),
             // Anything else (for example ERROR_ELEVATION_REQUIRED): ask for elevation.

@@ -719,12 +719,14 @@ impl PlatformApplications for WindowsPlatform {
     fn run_uninstaller_and_wait(
         &self,
         uninstall_string: &str,
+        elevate: bool,
         timeout: std::time::Duration,
         stop: &std::sync::atomic::AtomicBool,
         started: &dyn Fn(),
     ) -> Result<crate::traits::UninstallerOutcome, PlatformError> {
         applications::WindowsApplicationsHandler::new().run_uninstaller_and_wait(
             uninstall_string,
+            elevate,
             timeout,
             stop,
             started,
