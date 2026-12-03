@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18nStore } from "@/i18n";
+import { toast } from "@/stores/toast-store";
 import { WinUIButton } from "@/components/winui/WinUIButton";
 import { WinUIToggle } from "@/components/winui/WinUIToggle";
 import { Page, PageHeader, SectionTitle, Card, StatCard, Badge, FilterTabs } from "@/components/ui";
@@ -94,6 +95,8 @@ export const OptimizationPage: React.FC = () => {
       setOverview(res);
     } catch (e) {
       console.error("Failed to load optimization overview:", e);
+      // Without this the page looks empty, as if there were nothing to show.
+      toast.error(t.common.error, String(e));
     } finally {
       setLoading(false);
     }

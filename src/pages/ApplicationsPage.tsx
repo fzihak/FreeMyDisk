@@ -202,6 +202,8 @@ export const ApplicationsPage: React.FC = () => {
       }
     } catch (e) {
       console.error("Failed to load applications:", e);
+      // Without this the page looks empty, as if there were nothing to show.
+      toast.error(t.common.error, String(e));
     } finally {
       setLoading(false);
     }
@@ -214,6 +216,8 @@ export const ApplicationsPage: React.FC = () => {
       setUwpApps(res);
     } catch (e) {
       console.error("Failed to load UWP apps:", e);
+      // Without this the page looks empty, as if there were nothing to show.
+      toast.error(t.common.error, String(e));
     } finally {
       setUwpLoading(false);
     }

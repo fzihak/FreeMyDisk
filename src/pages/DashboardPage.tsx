@@ -201,6 +201,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
         .catch(() => setBinFiles(null));
     } catch (e) {
       console.error("Failed to load dashboard data:", e);
+      // Without this the page looks empty, as if there were nothing to show.
+      toast.error(t.common.error, String(e));
     }
   };
 

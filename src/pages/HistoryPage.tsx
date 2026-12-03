@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18nStore } from "@/i18n";
+import { toast } from "@/stores/toast-store";
 import { WinUIButton } from "@/components/winui/WinUIButton";
 import { Page, PageHeader, Card, StatCard, Badge, FilterTabs, EmptyState } from "@/components/ui";
 import {
@@ -71,6 +72,8 @@ export const HistoryPage: React.FC = () => {
       setPendingReboots(reboots);
     } catch (e) {
       console.error("Failed to fetch history:", e);
+      // Without this the page looks empty, as if there were nothing to show.
+      toast.error(t.common.error, String(e));
     } finally {
       setLoading(false);
     }
