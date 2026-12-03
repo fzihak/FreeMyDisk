@@ -12,7 +12,7 @@ pub use leftovers::models::{
 };
 pub use leftovers::scanner::{LeftoverCleanSummary, LeftoverScanner};
 pub use process_control::ProcessController;
-pub use uninstall::{UninstallOrchestrator, UninstallResult};
+pub use uninstall::{UninstallOrchestrator, UninstallResult, UninstallStage};
 
 pub type UwpAppInfo = RawUwpApp;
 
@@ -109,14 +109,12 @@ impl ApplicationService {
         &self,
         app_id: &str,
         stop: &std::sync::atomic::AtomicBool,
+        progress: &dyn Fn(UninstallStage),
     ) -> Result<UninstallResult, String> {
-        let apps = self.list_applications()?;
-        let target_app = apps
-            .into_iter()
-            .find(|a| a.id == app_id || a.name == app_id)
-            .ok_or_else(|| format!("Application with ID '{}' not found", app_id))?;
+        let target_app = ApplicationCatalog::find_application(app_id)?
+            .ok_or_else(|| "The selected application is no longer installed.".to_string())?;
 
-        UninstallOrchestrator::uninstall_and_scan(&target_app, stop)
+        UninstallOrchestrator::uninstall_and_scan(&target_app, stop, progress)
     }
 
     /// Orchestrates silent uninstallation with engine-specific switches and scans for leftovers
@@ -133,9 +131,7 @@ impl ApplicationService {
     /// Resolves an installed application by id. The uninstall command is always taken
     /// from the system's own registration, never from the caller.
     fn find_application(&self, app_id: &str) -> Result<InstalledAppInfo, String> {
-        self.list_applications()?
-            .into_iter()
-            .find(|a| a.id == app_id)
+        ApplicationCatalog::find_application(app_id)?
             .ok_or_else(|| "The selected application is no longer installed.".to_string())
     }
 

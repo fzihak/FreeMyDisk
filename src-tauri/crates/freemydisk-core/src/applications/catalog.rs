@@ -57,6 +57,43 @@ impl ApplicationCatalog {
         Ok(apps)
     }
 
+    /// Finds one installed app by id without measuring folder sizes, which takes
+    /// most of the time of a full listing. The size is the registry's value.
+    pub fn find_application(app_id: &str) -> Result<Option<InstalledAppInfo>, String> {
+        let platform = get_platform();
+        let Some(raw) = platform
+            .list_installed_apps()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|a| a.id == app_id)
+        else {
+            return Ok(None);
+        };
+        let dirs = super::process_control::app_folders(
+            raw.install_location.as_deref(),
+            raw.display_icon.as_deref(),
+        );
+        let is_running = !dirs.is_empty()
+            && platform
+                .list_running_processes()
+                .unwrap_or_default()
+                .iter()
+                .any(|p| super::process_control::runs_from(p, &dirs));
+        Ok(Some(InstalledAppInfo {
+            id: raw.id,
+            name: raw.name,
+            publisher: raw.publisher,
+            display_version: raw.display_version,
+            install_location: raw.install_location,
+            uninstall_string: raw.uninstall_string,
+            estimated_size_bytes: raw.estimated_size_bytes.filter(|s| *s > 0),
+            install_date: raw.install_date,
+            is_running,
+            display_icon: raw.display_icon,
+            icon_data: raw.icon_data,
+        }))
+    }
+
     /// Fast directory size computation (capped at 50,000 files for responsiveness)
     fn quick_dir_size(path: &Path) -> Option<u64> {
         let mut total = 0u64;

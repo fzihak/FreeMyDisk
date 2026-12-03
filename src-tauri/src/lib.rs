@@ -1786,8 +1786,17 @@ async fn uninstall_and_scan(
     let scanned = app.state::<LeftoverScanRegistry>().inner().clone();
     let stop = app.state::<UninstallStop>().inner().clone();
     stop.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    let emitter = app.clone();
     let res = tauri::async_runtime::spawn_blocking(move || {
-        ApplicationService::new().uninstall_and_scan(&target, &stop.0)
+        // Each step goes to the UI, so it can say what the wait is for.
+        let progress = |stage: freemydisk_core::applications::UninstallStage| {
+            log::info!("Uninstall & Hunt {}: {:?}", target, stage);
+            let _ = emitter.emit(
+                "uninstall-progress",
+                serde_json::json!({ "appId": target, "stage": stage }),
+            );
+        };
+        ApplicationService::new().uninstall_and_scan(&target, &stop.0, &progress)
     })
     .await
     .map_err(ipc_error)?;

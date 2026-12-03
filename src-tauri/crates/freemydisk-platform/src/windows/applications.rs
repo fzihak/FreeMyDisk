@@ -746,6 +746,7 @@ impl PlatformApplications for WindowsApplicationsHandler {
         uninstall_string: &str,
         timeout: std::time::Duration,
         stop: &std::sync::atomic::AtomicBool,
+        started: &dyn Fn(),
     ) -> Result<crate::traits::UninstallerOutcome, PlatformError> {
         let trimmed = uninstall_string.trim();
         if trimmed.is_empty() {
@@ -762,6 +763,7 @@ impl PlatformApplications for WindowsApplicationsHandler {
             Err(_) => shell_execute_with_handle("runas", &file, args.as_deref())
                 .map_err(|code| launch_error(&file, code))?,
         };
+        started();
         Ok(wait_for_process(process, timeout, stop))
     }
 

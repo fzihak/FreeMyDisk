@@ -1,6 +1,8 @@
 //! The uninstall flow only scans for leftovers once the app is really gone.
 
-use freemydisk_core::applications::uninstall::{UninstallOrchestrator, UninstallWait};
+use freemydisk_core::applications::uninstall::{
+    UninstallOrchestrator, UninstallStage, UninstallWait,
+};
 use freemydisk_core::applications::InstalledAppInfo;
 use freemydisk_platform::{
     PlatformApplications, PlatformError, RawInstalledApp, RawRunningProcess, RawUwpApp,
@@ -61,7 +63,11 @@ impl PlatformApplications for FakePlatform {
         _uninstall_string: &str,
         _timeout: Duration,
         _stop: &AtomicBool,
+        started: &dyn Fn(),
     ) -> Result<UninstallerOutcome, PlatformError> {
+        if self.outcome.is_ok() {
+            started();
+        }
         self.outcome.map_err(|()| {
             PlatformError::PermissionDenied("the administrator prompt was cancelled".to_string())
         })
@@ -107,6 +113,7 @@ fn app_still_installed_after_uninstaller_is_not_scanned() {
         &app(),
         quick_wait(),
         &AtomicBool::new(false),
+        &|_| {},
     )
     .unwrap();
     assert!(!res.success);
@@ -122,6 +129,7 @@ fn failed_uninstaller_reports_its_exit_code() {
         &app(),
         quick_wait(),
         &AtomicBool::new(false),
+        &|_| {},
     )
     .unwrap();
     assert!(!res.success);
@@ -137,6 +145,7 @@ fn cancelled_elevation_is_an_error() {
         &app(),
         quick_wait(),
         &AtomicBool::new(false),
+        &|_| {},
     )
     .unwrap_err();
     assert!(err.contains("cancelled"));
@@ -155,6 +164,7 @@ fn registration_that_disappears_later_counts_as_uninstalled() {
             ..quick_wait()
         },
         &AtomicBool::new(false),
+        &|_| {},
     )
     .unwrap();
     assert!(res.success);
@@ -174,10 +184,35 @@ fn stop_ends_the_wait_without_scanning() {
             ..quick_wait()
         },
         &AtomicBool::new(true),
+        &|_| {},
     )
     .unwrap();
     assert!(started.elapsed() < Duration::from_secs(5));
     assert!(!res.success);
     assert!(res.leftovers.is_none());
     assert!(res.message.contains("Stopped waiting"));
+}
+
+#[test]
+fn reports_each_step_in_order() {
+    let platform = FakePlatform::new(Ok(UninstallerOutcome::Exited(0)), 0);
+    let stages = std::sync::Mutex::new(Vec::new());
+    let res = UninstallOrchestrator::uninstall_and_scan_with(
+        &platform,
+        &app(),
+        quick_wait(),
+        &AtomicBool::new(false),
+        &|stage| stages.lock().unwrap().push(stage),
+    )
+    .unwrap();
+    assert!(res.success);
+    assert_eq!(
+        *stages.lock().unwrap(),
+        vec![
+            UninstallStage::StartingUninstaller,
+            UninstallStage::UninstallerRunning,
+            UninstallStage::ConfirmingRemoval,
+            UninstallStage::ScanningLeftovers,
+        ]
+    );
 }

@@ -211,16 +211,19 @@ pub trait PlatformApplications: Send + Sync {
     fn list_running_processes(&self) -> Result<Vec<RawRunningProcess>, PlatformError>;
     fn terminate_process(&self, pid: u32) -> Result<(), PlatformError>;
     fn launch_uninstaller(&self, uninstall_string: &str) -> Result<(), PlatformError>;
-    /// Starts the uninstaller and waits up to `timeout` for the process it starts
-    /// to exit, or until `stop` is set. Platforms that cannot wait only launch it.
+    /// Starts the uninstaller, calls `started` once it runs (after any elevation
+    /// prompt), and waits up to `timeout` for the process to exit, or until `stop`
+    /// is set. Platforms that cannot wait only launch it.
     fn run_uninstaller_and_wait(
         &self,
         uninstall_string: &str,
         _timeout: std::time::Duration,
         _stop: &std::sync::atomic::AtomicBool,
+        started: &dyn Fn(),
     ) -> Result<UninstallerOutcome, PlatformError> {
-        self.launch_uninstaller(uninstall_string)
-            .map(|()| UninstallerOutcome::Unobserved)
+        self.launch_uninstaller(uninstall_string)?;
+        started();
+        Ok(UninstallerOutcome::Unobserved)
     }
     fn launch_silent_uninstaller(
         &self,

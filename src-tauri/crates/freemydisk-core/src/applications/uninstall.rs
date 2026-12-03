@@ -40,6 +40,23 @@ impl Default for UninstallWait {
     }
 }
 
+/// The step Uninstall & Hunt is on, reported so the UI can say what it waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UninstallStage {
+    /// Closing the app's running processes.
+    ClosingApp,
+    /// Starting the uninstaller; Windows may ask for permission.
+    StartingUninstaller,
+    /// The uninstaller is open; the user finishes it in its window.
+    UninstallerRunning,
+    /// The uninstaller exited; waiting for Windows to drop the app from the
+    /// installed apps list (Office can take minutes).
+    ConfirmingRemoval,
+    /// Looking for leftover files and registry keys.
+    ScanningLeftovers,
+}
+
 pub struct UninstallOrchestrator;
 
 impl UninstallOrchestrator {
@@ -57,8 +74,15 @@ impl UninstallOrchestrator {
     pub fn uninstall_and_scan(
         app: &InstalledAppInfo,
         stop: &AtomicBool,
+        progress: &dyn Fn(UninstallStage),
     ) -> Result<UninstallResult, String> {
-        Self::uninstall_and_scan_with(&get_platform(), app, UninstallWait::default(), stop)
+        Self::uninstall_and_scan_with(
+            &get_platform(),
+            app,
+            UninstallWait::default(),
+            stop,
+            progress,
+        )
     }
 
     pub fn uninstall_and_scan_with(
@@ -66,6 +90,7 @@ impl UninstallOrchestrator {
         app: &InstalledAppInfo,
         wait: UninstallWait,
         stop: &AtomicBool,
+        progress: &dyn Fn(UninstallStage),
     ) -> Result<UninstallResult, String> {
         let uninst_cmd = app.uninstall_string.as_deref().ok_or_else(|| {
             format!(
@@ -75,14 +100,18 @@ impl UninstallOrchestrator {
         })?;
 
         if app.is_running {
+            progress(UninstallStage::ClosingApp);
             let _ = ProcessController::terminate_app(app);
         }
 
+        progress(UninstallStage::StartingUninstaller);
         let outcome = platform
-            .run_uninstaller_and_wait(uninst_cmd, wait.process_timeout, stop)
+            .run_uninstaller_and_wait(uninst_cmd, wait.process_timeout, stop, &|| {
+                progress(UninstallStage::UninstallerRunning)
+            })
             .map_err(|e| e.to_string())?;
 
-        Ok(Self::finish(platform, app, outcome, wait, stop))
+        Ok(Self::finish(platform, app, outcome, wait, stop, progress))
     }
 
     /// Silent variant with engine-tailored switches (MSI, Inno, NSIS, InstallShield,
@@ -116,6 +145,7 @@ impl UninstallOrchestrator {
             UninstallerOutcome::Unobserved,
             wait,
             &AtomicBool::new(false),
+            &|_| {},
         ))
     }
 
@@ -125,7 +155,9 @@ impl UninstallOrchestrator {
         outcome: UninstallerOutcome,
         wait: UninstallWait,
         stop: &AtomicBool,
+        progress: &dyn Fn(UninstallStage),
     ) -> UninstallResult {
+        progress(UninstallStage::ConfirmingRemoval);
         if !Self::wait_until_unregistered(platform, &app.id, wait, stop) {
             let message = match outcome {
                 _ if stop.load(Ordering::SeqCst) => format!(
@@ -150,6 +182,7 @@ impl UninstallOrchestrator {
             };
         }
 
+        progress(UninstallStage::ScanningLeftovers);
         let leftovers = LeftoverScanner::scan_for_app(
             &app.name,
             app.publisher.as_deref(),
