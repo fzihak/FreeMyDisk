@@ -237,13 +237,14 @@ impl DisposalEngine {
                                 path.display(),
                                 e
                             );
-                            let _ = journal.mark_failed(journal_id, "trash_unavailable");
+                            let reason = trash_failure_reason(path);
+                            let _ = journal.mark_failed(journal_id, reason);
                             results.push(DisposalItemResult {
                                 path: path.clone(),
                                 success: false,
                                 bytes_freed: 0,
                                 route_used: "trash".to_string(),
-                                error: Some("trash_unavailable".to_string()),
+                                error: Some(reason.to_string()),
                             });
                             failed_trash.push(path.clone());
                             failed_items += 1;
@@ -408,6 +409,29 @@ fn delete_through_staging(
         return (freed, Some(reason));
     }
     (freed, err)
+}
+
+/// Why an item could not be moved to the Recycle Bin, as a code the UI
+/// translates: `in_use` when another program holds one of its files open
+/// (a running browser, Explorer's thumbnail cache), else `trash_unavailable`.
+pub fn trash_failure_reason(path: &Path) -> &'static str {
+    use crate::system_maintenance::rescue::is_file_in_use;
+    let in_use = if path.is_dir() {
+        walkdir::WalkDir::new(path)
+            .min_depth(1)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_file())
+            .take(20_000)
+            .any(|e| is_file_in_use(e.path()))
+    } else {
+        is_file_in_use(path)
+    };
+    if in_use {
+        "in_use"
+    } else {
+        "trash_unavailable"
+    }
 }
 
 fn generate_staging_path(target: &Path) -> PathBuf {

@@ -424,6 +424,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       let reason: string;
       if (err === "needs_administrator") reason = t.dashboard.reasonNeedsAdmin;
       else if (err === "trash_unavailable") reason = t.dashboard.reasonTrashUnavailable;
+      else if (err === "in_use") reason = t.dashboard.reasonInUse;
       else if (err.includes("protected") || r.route_used === "rejected") reason = t.dashboard.reasonProtected;
       else if (err.includes("os error 32") || err.includes("in use") || err.includes("being used"))
         reason = t.dashboard.reasonInUse;

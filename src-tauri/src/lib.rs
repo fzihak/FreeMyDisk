@@ -679,10 +679,13 @@ async fn execute_cleanup_rules(
             )
         })?
     };
+    // Without administrator rights, items under Windows folders can only fail
+    // (Access is denied), so they are reported as needing administrator instead
+    // of being tried. Callers may still ask for them explicitly.
     let skip_admin = plan
         .as_ref()
         .and_then(|p| p.skip_admin_paths)
-        .unwrap_or(false)
+        .unwrap_or(true)
         && !is_app_elevated();
     let (candidates, admin_skipped): (Vec<_>, Vec<_>) = if skip_admin {
         candidates.into_iter().partition(|c| {

@@ -368,3 +368,26 @@ fn test_summary_separates_recycled_and_skipped_items() {
         "every item reports progress, also skipped ones"
     );
 }
+
+#[cfg(target_os = "windows")]
+#[test]
+fn trash_failure_reason_reports_files_held_open() {
+    use freemydisk_core::cleanup::disposal::trash_failure_reason;
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("Cache");
+    std::fs::create_dir(&cache).unwrap();
+    let file = cache.join("data_1");
+    std::fs::write(&file, b"x").unwrap();
+    assert_eq!(trash_failure_reason(&cache), "trash_unavailable");
+
+    // Like a running browser holding its cache file open.
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&file)
+        .unwrap();
+    assert_eq!(trash_failure_reason(&cache), "in_use");
+    assert_eq!(trash_failure_reason(&file), "in_use");
+    drop(held);
+}
