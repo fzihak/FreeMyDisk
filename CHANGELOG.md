@@ -3,6 +3,75 @@
 All notable changes to FreeMyDisk are listed here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-12-03
+
+A safety and reliability release. Everyone should update. Installed copies
+offer the update automatically.
+
+### Changed: installation
+- **FreeMyDisk now installs for all users, in Program Files.** The
+  administrator helper starts only from Program Files, so no program running
+  as you can swap it and gain administrator rights through a FreeMyDisk UAC
+  prompt. Updating from 1.0.1 asks for administrator approval once and removes
+  the old per-user copy.
+
+### Fixed: items the Recycle Bin refuses
+- **The "Trash Route Failed" dialog can always be closed** with its button, the
+  X or Esc. It lists every refused item at once, with the reason for each (in
+  use, needs administrator, or the Recycle Bin cannot take it), and offers
+  Retry, Delete permanently or Keep all. Closing it keeps the files.
+- Large Files, Duplicates, project artifacts, AI models and app leftovers now
+  use the same dialog instead of reporting success.
+- System folders that need administrator rights are skipped by default when
+  the app is not running as administrator.
+- A cleanup that left items behind shows a warning instead of a success
+  message.
+- Privacy cleaning says when a browser's history or cookies were left alone
+  because the browser was open.
+
+### Fixed: security
+- The elevated helper returns its answer through a named pipe instead of a
+  file in %TEMP%, and is started only from Program Files.
+- Enabling or disabling a startup app only changes its StartupApproved flag,
+  as Task Manager does. Nothing is written to HKLM\Run any more.
+- Large-file and project-artifact removal accepts only paths a scan returned.
+- UWP package names are validated before uninstalling.
+- Cookie whitelist entries match the exact domain and its subdomains only.
+- The app's own data folder is protected under every spelling of its path.
+- Docker prune rejects unknown targets instead of running `system prune`.
+- Google Fonts are no longer loaded at startup, so the update check is again
+  the only network request.
+
+### Fixed: data safety
+- Duplicate folders are removed only when every file in them matches the kept
+  copy, and every group keeps at least one copy.
+- Leftover registry keys are exported to a `.reg` backup before they are
+  deleted, and keys other installed apps still use are kept.
+- Uninstall & scan waits for the uninstaller to finish before looking for
+  leftovers.
+- Compacting a WSL disk asks first, because it shuts down every WSL
+  distribution and Docker Desktop.
+- Staged copies left for manual review are restored or moved to the Recycle
+  Bin at the next start.
+- Emptying the Recycle Bin waits for any other running cleanup.
+- AI models are removed through the same checked, journaled engine as every
+  other cleanup.
+
+### Fixed: other
+- Cleanups report the space they really freed (leftovers, Conda, Firefox
+  history).
+- Failed system repairs and time syncs are reported as failures.
+- Scans default to the Windows system drive instead of `C:\`.
+- rustup and conda no longer flash a console window.
+- Custom rules whose id is already in use are skipped.
+- Pages show an error when their data cannot load.
+- All dialogs close with Esc.
+- The remaining English messages are translated in all 9 languages.
+
+### Added
+- The app writes a log to `%LOCALAPPDATA%\FreeMyDisk\logs\freemydisk.log`
+  (rotated at 2 MB), which helps when reporting a problem.
+
 ## [1.0.1] - 2026-11-29
 
 A safety release. Everyone on 1.0.0 should update. Installed copies offer the
@@ -105,5 +174,6 @@ The first public release.
 - No ads, no accounts and no telemetry. The only network request is the
   update check, which you can turn off.
 
+[1.0.2]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.2
 [1.0.1]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.1
 [1.0.0]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.0

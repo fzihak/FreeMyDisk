@@ -1,7 +1,7 @@
 {
   "name": "freemydisk",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "High-performance, safe-by-default disk cleaner & storage optimization suite for Windows & macOS.",
   "author": "Foysal Zihak <https://github.com/fzihak>",
   "license": "GPL-3.0",
