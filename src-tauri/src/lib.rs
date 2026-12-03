@@ -1764,6 +1764,15 @@ async fn terminate_app_processes(
         .map_err(ipc_error)?
 }
 
+/// Set by "Stop waiting" while Uninstall & Hunt waits for an uninstaller.
+#[derive(Default, Clone)]
+struct UninstallStop(Arc<std::sync::atomic::AtomicBool>);
+
+#[tauri::command]
+fn stop_waiting_for_uninstaller(stop: State<'_, UninstallStop>) {
+    stop.0.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
 #[tauri::command]
 #[allow(non_snake_case)]
 async fn uninstall_and_scan(
@@ -1775,8 +1784,10 @@ async fn uninstall_and_scan(
         .or(appId)
         .ok_or_else(|| "Missing app id".to_string())?;
     let scanned = app.state::<LeftoverScanRegistry>().inner().clone();
+    let stop = app.state::<UninstallStop>().inner().clone();
+    stop.0.store(false, std::sync::atomic::Ordering::SeqCst);
     let res = tauri::async_runtime::spawn_blocking(move || {
-        ApplicationService::new().uninstall_and_scan(&target)
+        ApplicationService::new().uninstall_and_scan(&target, &stop.0)
     })
     .await
     .map_err(ipc_error)?;
@@ -2525,6 +2536,7 @@ pub fn run() {
         .manage(RuleScanCache::default())
         .manage(FailedTrashRegistry::default())
         .manage(LeftoverScanRegistry::default())
+        .manage(UninstallStop::default())
         .manage(LargeFileScanRegistry::default())
         .manage(ArtifactScanRegistry::default())
         .invoke_handler(tauri::generate_handler![
@@ -2560,6 +2572,7 @@ pub fn run() {
             clean_leftovers_safe,
             terminate_app_processes,
             uninstall_and_scan,
+            stop_waiting_for_uninstaller,
             launch_uninstaller,
             get_maintenance_tasks,
             execute_emergency_rescue,

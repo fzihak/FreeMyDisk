@@ -78,11 +78,40 @@ fn shell_execute_with_handle(
         .map(|w| w.as_ptr())
         .unwrap_or(std::ptr::null());
     info.nShow = SW_SHOWNORMAL;
+    // Without an owner window, Windows may open the UAC prompt and the
+    // uninstaller behind FreeMyDisk, often only as a flashing taskbar button.
+    info.hwnd = own_foreground_window();
+    unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(
+            windows_sys::Win32::UI::WindowsAndMessaging::ASFW_ANY,
+        )
+    };
 
     if unsafe { ShellExecuteExW(&mut info) } != 0 {
         Ok(info.hProcess)
     } else {
         Err(unsafe { GetLastError() })
+    }
+}
+
+/// The foreground window when it belongs to this process (the FreeMyDisk window
+/// the user just clicked in), otherwise none.
+fn own_foreground_window() -> windows_sys::Win32::Foundation::HWND {
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowThreadProcessId,
+    };
+
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.is_null() {
+        return std::ptr::null_mut();
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+    if pid == unsafe { GetCurrentProcessId() } {
+        hwnd
+    } else {
+        std::ptr::null_mut()
     }
 }
 
@@ -114,10 +143,12 @@ pub fn is_valid_package_full_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'~'))
 }
 
-/// Waits for `process` to exit (up to `timeout`) and closes the handle.
+/// Waits for `process` to exit (up to `timeout`, or until `stop` is set) and
+/// closes the handle.
 fn wait_for_process(
     process: windows_sys::Win32::Foundation::HANDLE,
     timeout: std::time::Duration,
+    stop: &std::sync::atomic::AtomicBool,
 ) -> crate::traits::UninstallerOutcome {
     use crate::traits::UninstallerOutcome;
     use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
@@ -126,8 +157,16 @@ fn wait_for_process(
     if process.is_null() {
         return UninstallerOutcome::Unobserved;
     }
-    let millis = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX - 1);
-    let outcome = if unsafe { WaitForSingleObject(process, millis) } == WAIT_OBJECT_0 {
+    let deadline = std::time::Instant::now() + timeout;
+    let exited = loop {
+        if unsafe { WaitForSingleObject(process, 500) } == WAIT_OBJECT_0 {
+            break true;
+        }
+        if stop.load(std::sync::atomic::Ordering::SeqCst) || std::time::Instant::now() >= deadline {
+            break false;
+        }
+    };
+    let outcome = if exited {
         let mut code = 0u32;
         if unsafe { GetExitCodeProcess(process, &mut code) } != 0 {
             UninstallerOutcome::Exited(code)
@@ -706,6 +745,7 @@ impl PlatformApplications for WindowsApplicationsHandler {
         &self,
         uninstall_string: &str,
         timeout: std::time::Duration,
+        stop: &std::sync::atomic::AtomicBool,
     ) -> Result<crate::traits::UninstallerOutcome, PlatformError> {
         let trimmed = uninstall_string.trim();
         if trimmed.is_empty() {
@@ -722,7 +762,7 @@ impl PlatformApplications for WindowsApplicationsHandler {
             Err(_) => shell_execute_with_handle("runas", &file, args.as_deref())
                 .map_err(|code| launch_error(&file, code))?,
         };
-        Ok(wait_for_process(process, timeout))
+        Ok(wait_for_process(process, timeout, stop))
     }
 
     fn list_uwp_apps(&self) -> Result<Vec<RawUwpApp>, PlatformError> {
@@ -848,7 +888,11 @@ impl PlatformApplications for WindowsApplicationsHandler {
         );
         let process = shell_execute_with_handle("runas", "powershell.exe", Some(&ps_args))
             .map_err(|code| launch_error("powershell.exe", code))?;
-        match wait_for_process(process, std::time::Duration::from_secs(10 * 60)) {
+        match wait_for_process(
+            process,
+            std::time::Duration::from_secs(10 * 60),
+            &std::sync::atomic::AtomicBool::new(false),
+        ) {
             crate::traits::UninstallerOutcome::Exited(0) => Ok(()),
             crate::traits::UninstallerOutcome::Exited(code) => {
                 Err(PlatformError::OperationFailed(format!(

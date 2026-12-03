@@ -6,7 +6,7 @@ use freemydisk_platform::{
     PlatformApplications, PlatformError, RawInstalledApp, RawRunningProcess, RawUwpApp,
     UninstallerOutcome,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 const APP_ID: &str = "HKCU\\Uninstall\\FmdTestApp";
@@ -60,6 +60,7 @@ impl PlatformApplications for FakePlatform {
         &self,
         _uninstall_string: &str,
         _timeout: Duration,
+        _stop: &AtomicBool,
     ) -> Result<UninstallerOutcome, PlatformError> {
         self.outcome.map_err(|()| {
             PlatformError::PermissionDenied("the administrator prompt was cancelled".to_string())
@@ -101,8 +102,13 @@ fn quick_wait() -> UninstallWait {
 #[test]
 fn app_still_installed_after_uninstaller_is_not_scanned() {
     let platform = FakePlatform::new(Ok(UninstallerOutcome::Exited(0)), usize::MAX);
-    let res =
-        UninstallOrchestrator::uninstall_and_scan_with(&platform, &app(), quick_wait()).unwrap();
+    let res = UninstallOrchestrator::uninstall_and_scan_with(
+        &platform,
+        &app(),
+        quick_wait(),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
     assert!(!res.success);
     assert!(res.leftovers.is_none());
     assert!(res.message.contains("still installed"));
@@ -111,8 +117,13 @@ fn app_still_installed_after_uninstaller_is_not_scanned() {
 #[test]
 fn failed_uninstaller_reports_its_exit_code() {
     let platform = FakePlatform::new(Ok(UninstallerOutcome::Exited(1602)), usize::MAX);
-    let res =
-        UninstallOrchestrator::uninstall_and_scan_with(&platform, &app(), quick_wait()).unwrap();
+    let res = UninstallOrchestrator::uninstall_and_scan_with(
+        &platform,
+        &app(),
+        quick_wait(),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
     assert!(!res.success);
     assert!(res.leftovers.is_none());
     assert!(res.message.contains("1602"));
@@ -121,8 +132,13 @@ fn failed_uninstaller_reports_its_exit_code() {
 #[test]
 fn cancelled_elevation_is_an_error() {
     let platform = FakePlatform::new(Err(()), usize::MAX);
-    let err = UninstallOrchestrator::uninstall_and_scan_with(&platform, &app(), quick_wait())
-        .unwrap_err();
+    let err = UninstallOrchestrator::uninstall_and_scan_with(
+        &platform,
+        &app(),
+        quick_wait(),
+        &AtomicBool::new(false),
+    )
+    .unwrap_err();
     assert!(err.contains("cancelled"));
 }
 
@@ -138,7 +154,30 @@ fn registration_that_disappears_later_counts_as_uninstalled() {
             registration_grace: Duration::from_secs(5),
             ..quick_wait()
         },
+        &AtomicBool::new(false),
     )
     .unwrap();
     assert!(res.success);
+}
+
+#[test]
+fn stop_ends_the_wait_without_scanning() {
+    // The app stays registered and the grace period is long; a set stop flag
+    // must end the wait at once and report it, with no leftover scan.
+    let platform = FakePlatform::new(Ok(UninstallerOutcome::Unobserved), usize::MAX);
+    let started = std::time::Instant::now();
+    let res = UninstallOrchestrator::uninstall_and_scan_with(
+        &platform,
+        &app(),
+        UninstallWait {
+            registration_grace: Duration::from_secs(60),
+            ..quick_wait()
+        },
+        &AtomicBool::new(true),
+    )
+    .unwrap();
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(!res.success);
+    assert!(res.leftovers.is_none());
+    assert!(res.message.contains("Stopped waiting"));
 }

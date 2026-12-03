@@ -720,9 +720,13 @@ impl PlatformApplications for WindowsPlatform {
         &self,
         uninstall_string: &str,
         timeout: std::time::Duration,
+        stop: &std::sync::atomic::AtomicBool,
     ) -> Result<crate::traits::UninstallerOutcome, PlatformError> {
-        applications::WindowsApplicationsHandler::new()
-            .run_uninstaller_and_wait(uninstall_string, timeout)
+        applications::WindowsApplicationsHandler::new().run_uninstaller_and_wait(
+            uninstall_string,
+            timeout,
+            stop,
+        )
     }
 
     fn list_uwp_apps(&self) -> Result<Vec<RawUwpApp>, PlatformError> {

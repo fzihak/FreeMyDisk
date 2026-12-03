@@ -103,15 +103,20 @@ impl ApplicationService {
         ProcessController::terminate_app(&self.find_application(app_id)?)
     }
 
-    /// Orchestrates uninstallation and scans for leftovers
-    pub fn uninstall_and_scan(&self, app_id: &str) -> Result<UninstallResult, String> {
+    /// Orchestrates uninstallation and scans for leftovers. Setting `stop` ends the
+    /// wait for the uninstaller early.
+    pub fn uninstall_and_scan(
+        &self,
+        app_id: &str,
+        stop: &std::sync::atomic::AtomicBool,
+    ) -> Result<UninstallResult, String> {
         let apps = self.list_applications()?;
         let target_app = apps
             .into_iter()
             .find(|a| a.id == app_id || a.name == app_id)
             .ok_or_else(|| format!("Application with ID '{}' not found", app_id))?;
 
-        UninstallOrchestrator::uninstall_and_scan(&target_app)
+        UninstallOrchestrator::uninstall_and_scan(&target_app, stop)
     }
 
     /// Orchestrates silent uninstallation with engine-specific switches and scans for leftovers

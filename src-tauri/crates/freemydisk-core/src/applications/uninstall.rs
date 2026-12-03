@@ -4,6 +4,7 @@ use super::process_control::ProcessController;
 use super::InstalledAppInfo;
 use freemydisk_platform::{get_platform, PlatformApplications, UninstallerOutcome};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,6 +24,8 @@ pub struct UninstallWait {
     /// After the process exits, how long the app's uninstall registration may take
     /// to disappear. Some uninstallers (NSIS, for example) start a copy of
     /// themselves and exit at once, so the registration outlives the process.
+    /// Office Click-to-Run hands the work to its service and can take several
+    /// minutes. The user can stop waiting at any time.
     pub registration_grace: Duration,
     pub poll_interval: Duration,
 }
@@ -31,7 +34,7 @@ impl Default for UninstallWait {
     fn default() -> Self {
         Self {
             process_timeout: Duration::from_secs(30 * 60),
-            registration_grace: Duration::from_secs(120),
+            registration_grace: Duration::from_secs(10 * 60),
             poll_interval: Duration::from_secs(2),
         }
     }
@@ -49,14 +52,20 @@ impl UninstallOrchestrator {
     /// When the app is still installed afterwards (the uninstaller was cancelled,
     /// failed or is still running), no leftover scan runs: its install folder and
     /// registry keys would otherwise be reported as leftovers of a live app.
-    pub fn uninstall_and_scan(app: &InstalledAppInfo) -> Result<UninstallResult, String> {
-        Self::uninstall_and_scan_with(&get_platform(), app, UninstallWait::default())
+    ///
+    /// Setting `stop` ends the wait early; nothing is scanned then.
+    pub fn uninstall_and_scan(
+        app: &InstalledAppInfo,
+        stop: &AtomicBool,
+    ) -> Result<UninstallResult, String> {
+        Self::uninstall_and_scan_with(&get_platform(), app, UninstallWait::default(), stop)
     }
 
     pub fn uninstall_and_scan_with(
         platform: &dyn PlatformApplications,
         app: &InstalledAppInfo,
         wait: UninstallWait,
+        stop: &AtomicBool,
     ) -> Result<UninstallResult, String> {
         let uninst_cmd = app.uninstall_string.as_deref().ok_or_else(|| {
             format!(
@@ -70,10 +79,10 @@ impl UninstallOrchestrator {
         }
 
         let outcome = platform
-            .run_uninstaller_and_wait(uninst_cmd, wait.process_timeout)
+            .run_uninstaller_and_wait(uninst_cmd, wait.process_timeout, stop)
             .map_err(|e| e.to_string())?;
 
-        Ok(Self::finish(platform, app, outcome, wait))
+        Ok(Self::finish(platform, app, outcome, wait, stop))
     }
 
     /// Silent variant with engine-tailored switches (MSI, Inno, NSIS, InstallShield,
@@ -106,6 +115,7 @@ impl UninstallOrchestrator {
             app,
             UninstallerOutcome::Unobserved,
             wait,
+            &AtomicBool::new(false),
         ))
     }
 
@@ -114,9 +124,14 @@ impl UninstallOrchestrator {
         app: &InstalledAppInfo,
         outcome: UninstallerOutcome,
         wait: UninstallWait,
+        stop: &AtomicBool,
     ) -> UninstallResult {
-        if !Self::wait_until_unregistered(platform, &app.id, wait) {
+        if !Self::wait_until_unregistered(platform, &app.id, wait, stop) {
             let message = match outcome {
+                _ if stop.load(Ordering::SeqCst) => format!(
+                    "Stopped waiting for the uninstaller of '{}'. If it is still open, finish it, then scan for leftovers in Leftover Hunter.",
+                    app.name
+                ),
                 UninstallerOutcome::Exited(code) if code != 0 => format!(
                     "'{}' is still installed: its uninstaller ended with code {}. Nothing was cleaned.",
                     app.name, code
@@ -156,6 +171,7 @@ impl UninstallOrchestrator {
         platform: &dyn PlatformApplications,
         app_id: &str,
         wait: UninstallWait,
+        stop: &AtomicBool,
     ) -> bool {
         let deadline = Instant::now() + wait.registration_grace;
         loop {
@@ -166,7 +182,7 @@ impl UninstallOrchestrator {
             if !registered {
                 return true;
             }
-            if Instant::now() >= deadline {
+            if Instant::now() >= deadline || stop.load(Ordering::SeqCst) {
                 return false;
             }
             std::thread::sleep(wait.poll_interval);
