@@ -376,6 +376,37 @@ async fn clear_cleanup_history(app: AppHandle) -> Result<usize, String> {
         .map_err(ipc_error)?
 }
 
+/// Writes the app's `log` output to `%LOCALAPPDATA%\FreeMyDisk\logs\freemydisk.log`,
+/// next to `frontend_errors.log`, so a failed cleanup can be diagnosed from the
+/// log instead of the journal database. The file is rotated at 2 MB and one old
+/// file is kept. Debug builds also print to the terminal.
+fn log_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
+
+    let file_target = match std::env::var_os("LOCALAPPDATA") {
+        Some(dir) => TargetKind::Folder {
+            path: std::path::PathBuf::from(dir)
+                .join("FreeMyDisk")
+                .join("logs"),
+            file_name: Some("freemydisk".to_string()),
+        },
+        None => TargetKind::LogDir {
+            file_name: Some("freemydisk".to_string()),
+        },
+    };
+
+    let mut builder = tauri_plugin_log::Builder::new()
+        .clear_targets()
+        .target(Target::new(file_target))
+        .level(log::LevelFilter::Info)
+        .max_file_size(2 * 1024 * 1024)
+        .rotation_strategy(RotationStrategy::KeepOne);
+    if cfg!(debug_assertions) {
+        builder = builder.target(Target::new(TargetKind::Stdout));
+    }
+    builder.build()
+}
+
 #[tauri::command]
 fn log_frontend_exception(error: String, stack: Option<String>) -> Result<(), String> {
     log::error!("Frontend Exception: {} | Stack: {:?}", error, stack);
@@ -2406,6 +2437,7 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(log_plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
