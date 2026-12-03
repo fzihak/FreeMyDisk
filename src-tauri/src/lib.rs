@@ -2420,6 +2420,12 @@ pub fn run() {
                         );
                     }
                 }
+                let recycle = |p: &std::path::Path| get_platform().trash_path(p).map_err(ipc_error);
+                match journal.release_unresolved_staging(&recycle) {
+                    Ok(0) => {}
+                    Ok(n) => log::info!("Settled {} staged copies left from earlier runs", n),
+                    Err(e) => log::warn!("Could not settle staged copies: {}", e),
+                }
             }
             if let Some(window) = app.get_webview_window("main") {
                 if let Some(icon) = app.default_window_icon() {

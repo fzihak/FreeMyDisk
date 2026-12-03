@@ -337,6 +337,62 @@ impl CrashRecoveryJournal {
         Ok(())
     }
 
+    /// Settles staged copies that nothing else will restore: rows left for manual
+    /// review, and in-flight rows whose recovery banner was dismissed. Their
+    /// `.fmd-staging-*` folders are protected from every cleanup, so without this
+    /// they would hold disk space forever. A staged copy goes back to its place
+    /// when that is free; otherwise it is sent to the Recycle Bin through
+    /// `recycle`, where the user can still restore it. Returns how many were settled.
+    pub fn release_unresolved_staging(
+        &self,
+        recycle: &dyn Fn(&std::path::Path) -> Result<(), String>,
+    ) -> Result<usize, CoreError> {
+        let records: Vec<(i64, PathBuf, PathBuf)> = {
+            let conn = self.lock();
+            let mut stmt = conn.prepare(
+                "SELECT id, target_path, staging_path FROM disposal_journal
+                 WHERE status IN ('requires_manual_review', 'acknowledged')
+                   AND staging_path IS NOT NULL;",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    PathBuf::from(row.get::<_, String>(1)?),
+                    PathBuf::from(row.get::<_, String>(2)?),
+                ))
+            })?;
+            rows.collect::<Result<_, _>>()?
+        };
+
+        let mut settled = 0;
+        for (id, target, staging) in records {
+            let status = if std::fs::symlink_metadata(&staging).is_err() {
+                // Already moved or removed by the user.
+                "resolved_manual"
+            } else if std::fs::symlink_metadata(&target).is_err()
+                && std::fs::rename(&staging, &target).is_ok()
+            {
+                "restored_from_staging"
+            } else {
+                match recycle(&staging) {
+                    Ok(()) => "staging_recycled",
+                    Err(e) => {
+                        log::warn!(
+                            "Could not move staged copy '{}' to the Recycle Bin: {}",
+                            staging.display(),
+                            e
+                        );
+                        continue;
+                    }
+                }
+            };
+            self.set_status(id, status)?;
+            self.clear_staging(id)?;
+            settled += 1;
+        }
+        Ok(settled)
+    }
+
     /// Terminal resolution for manual review conflicts.
     pub fn mark_resolved_manual(&self, id: i64) -> Result<(), CoreError> {
         let conn = self.lock();

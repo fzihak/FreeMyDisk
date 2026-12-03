@@ -216,3 +216,45 @@ fn test_clear_history_keeps_rows_awaiting_manual_review() {
     assert_eq!(left[0].status, "requires_manual_review");
     assert_eq!(left[0].staging_path.as_deref(), Some(staging.as_path()));
 }
+
+#[test]
+fn unresolved_staged_copies_are_restored_or_recycled() {
+    use std::cell::RefCell;
+    let dir = tempdir().unwrap();
+    let journal = CrashRecoveryJournal::open(&dir.path().join("journal.db")).unwrap();
+
+    // Conflict: the target was recreated, so the staged copy is recycled.
+    let taken = dir.path().join("taken.dat");
+    let staged_taken = dir.path().join(".fmd-staging-a");
+    fs::write(&taken, b"new").unwrap();
+    fs::write(&staged_taken, b"old").unwrap();
+    journal
+        .write_intent("s", &taken, Some(&staged_taken), "permanent")
+        .unwrap();
+    journal.remediate_staged_crashes().unwrap();
+
+    // Banner dismissed while the target is free: the copy goes back.
+    let free = dir.path().join("free.dat");
+    let staged_free = dir.path().join(".fmd-staging-b");
+    fs::write(&staged_free, b"kept").unwrap();
+    journal
+        .write_intent("s", &free, Some(&staged_free), "permanent")
+        .unwrap();
+    journal.acknowledge_in_flight().unwrap();
+
+    let recycled = RefCell::new(Vec::new());
+    let settled = journal
+        .release_unresolved_staging(&|p| {
+            recycled.borrow_mut().push(p.to_path_buf());
+            fs::remove_file(p).map_err(|e| e.to_string())
+        })
+        .unwrap();
+
+    assert_eq!(settled, 2);
+    assert_eq!(recycled.into_inner(), vec![staged_taken.clone()]);
+    assert_eq!(fs::read(&taken).unwrap(), b"new");
+    assert_eq!(fs::read(&free).unwrap(), b"kept");
+    assert!(!staged_free.exists());
+    // Nothing is left to settle on the next start.
+    assert_eq!(journal.release_unresolved_staging(&|_| Ok(())).unwrap(), 0);
+}
