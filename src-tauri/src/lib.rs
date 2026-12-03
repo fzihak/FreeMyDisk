@@ -326,6 +326,8 @@ fn get_lock_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(lock_dir)
 }
 
+const BUSY_MESSAGE: &str = "Another cleanup is running. Try again when it finishes.";
+
 /// Takes the cross-process disposal lock shared with the CLI. `None` when another
 /// process is disposing of files right now.
 fn try_disposal_lock(app: &AppHandle) -> Option<Box<dyn std::any::Any + Send + Sync>> {
@@ -404,8 +406,7 @@ async fn remediate_interrupted_session(
     app: AppHandle,
 ) -> Result<Vec<freemydisk_core::filesystem::journal::RemediationResult>, String> {
     let journal = get_journal(&app)?;
-    let lock = try_disposal_lock(&app)
-        .ok_or_else(|| "Another cleanup is running. Try again when it finishes.".to_string())?;
+    let lock = try_disposal_lock(&app).ok_or_else(|| BUSY_MESSAGE.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         let _lock = lock;
         journal.remediate_staged_crashes().map_err(ipc_error)
@@ -2005,7 +2006,11 @@ async fn empty_recycle_bin(
     drivePath: Option<String>,
 ) -> Result<u64, String> {
     let target = drive.or(drivePath);
+    // A cleanup running now may still be moving items into the bin; emptying it
+    // at the same time would delete them for good.
+    let lock = try_disposal_lock(&app).ok_or_else(|| BUSY_MESSAGE.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _lock = lock;
         #[cfg(target_os = "windows")]
         {
             use freemydisk_platform::windows::maintenance::WindowsSystemMaintenanceHandler;
@@ -2085,8 +2090,10 @@ async fn get_recycle_bin_contents() -> Result<RecycleBinContents, String> {
 /// example folders whose permissions were locked down by an installer). Runs
 /// the elevated helper, which shows the Windows UAC prompt. Returns what is left.
 #[tauri::command]
-async fn empty_recycle_bin_elevated() -> Result<RecycleBinContents, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+async fn empty_recycle_bin_elevated(app: AppHandle) -> Result<RecycleBinContents, String> {
+    let lock = try_disposal_lock(&app).ok_or_else(|| BUSY_MESSAGE.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _lock = lock;
         #[cfg(target_os = "windows")]
         {
             use freemydisk_core::system_maintenance::ElevatedClient;
