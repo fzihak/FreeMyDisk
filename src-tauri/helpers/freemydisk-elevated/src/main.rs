@@ -666,50 +666,6 @@ fn handle_request(req: ElevatedRequest, expected_token: Option<&str>) -> Elevate
             }
         }
 
-        "create_restore_point" => {
-            let raw_desc = if req.payload.trim().is_empty() {
-                "FreeMyDisk Pre-Cleanup Snapshot".to_string()
-            } else {
-                req.payload.trim().to_string()
-            };
-
-            // Exploit mitigation: Sanitize characters to strictly alphanumeric, spaces, and hyphens
-            let safe_desc: String = raw_desc
-                .chars()
-                .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-' || *c == '_')
-                .collect();
-
-            let ps_cmd = format!(
-                "Checkpoint-Computer -Description '{}' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop",
-                safe_desc
-            );
-            let output = hidden_cmd("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
-                .output();
-
-            match output {
-                Ok(out) if out.status.success() => ElevatedResponse {
-                    success: true,
-                    message: format!("System Restore Point '{}' created successfully.", safe_desc),
-                },
-                Ok(out) => {
-                    let err = String::from_utf8_lossy(&out.stderr).to_string();
-                    ElevatedResponse {
-                        success: false,
-                        message: if err.is_empty() {
-                            "Failed to create System Restore Point (System Restore may be disabled on this volume)".to_string()
-                        } else {
-                            err
-                        },
-                    }
-                }
-                Err(e) => ElevatedResponse {
-                    success: false,
-                    message: format!("Failed to run PowerShell Checkpoint-Computer: {}", e),
-                },
-            }
-        }
-
         _ => ElevatedResponse {
             success: false,
             message: format!(

@@ -1,7 +1,5 @@
 use freemydisk_core::cleanup::protected_paths::ProtectedPathRegistry;
-use freemydisk_core::cleanup::shredder::{secure_shred_directory, secure_shred_file, ShredOptions};
 use freemydisk_core::shared::errors::CoreError;
-use freemydisk_core::shared::progress::CancellationToken;
 use freemydisk_core::system_maintenance::{ElevatedRequest, ElevatedResponse};
 use std::fs;
 use std::path::Path;
@@ -28,16 +26,6 @@ fn test_reparse_point_detection() {
                 ProtectedPathRegistry::is_reparse_point(&link_path),
                 "Directory symlink must be identified as a reparse point"
             );
-
-            // Shredder should only unlink the mount point, leaving real_target_dir intact
-            let result = secure_shred_file(&link_path, None);
-            assert!(result.is_ok());
-
-            // Target directory and its contents MUST be unharmed
-            assert!(target_dir.exists(), "Target directory must not be deleted");
-            assert!(target_file.exists(), "Target file must not be wiped");
-            let content = fs::read_to_string(&target_file).expect("read file failed");
-            assert_eq!(content, "SENSITIVE OS SYSTEM DATA");
         }
     }
 }
@@ -160,77 +148,6 @@ fn test_dynamic_self_preservation_registration() {
 
     // Clean up registry
     ProtectedPathRegistry::clear_dynamic_paths();
-}
-
-#[test]
-fn test_secure_shred_file_three_pass() {
-    let dir = tempdir().expect("tempdir failed");
-    let file_path = dir.path().join("sensitive_api_keys.env");
-
-    let secret_payload = b"OPENAI_API_KEY=sk-proj-supersecretkey1234567890abcdef";
-    fs::write(&file_path, secret_payload).expect("write failed");
-
-    assert!(file_path.exists());
-    let initial_size = fs::metadata(&file_path).unwrap().len();
-    assert_eq!(initial_size, secret_payload.len() as u64);
-
-    let options = ShredOptions {
-        passes: 3,
-        force_hdd_mode: true,
-        strip_ads: true,
-        rename_before_delete: true,
-    };
-
-    let shredded_bytes =
-        secure_shred_file(&file_path, Some(options)).expect("secure_shred_file failed");
-
-    assert_eq!(shredded_bytes, secret_payload.len() as u64);
-    assert!(!file_path.exists(), "File must be deleted after shredding");
-}
-
-#[test]
-fn test_secure_shred_directory_recursive() {
-    let dir = tempdir().expect("tempdir failed");
-    let sub = dir.path().join("nested_cache");
-    fs::create_dir(&sub).expect("create_dir failed");
-
-    let file1 = sub.join("token.json");
-    let file2 = sub.join("session.dat");
-    fs::write(&file1, b"{\"token\": \"xyz123\"}").expect("write failed");
-    fs::write(&file2, vec![0x42; 1024]).expect("write failed");
-
-    let cancel = CancellationToken::new();
-    let (freed_bytes, files_count) = secure_shred_directory(
-        &sub,
-        Some(ShredOptions {
-            passes: 2,
-            force_hdd_mode: true,
-            strip_ads: false,
-            rename_before_delete: false,
-        }),
-        &cancel,
-    )
-    .expect("secure_shred_directory failed");
-
-    assert_eq!(files_count, 2);
-    assert_eq!(freed_bytes, 19 + 1024);
-    assert!(!sub.exists(), "Directory must be removed after shredding");
-}
-
-#[test]
-fn test_shredder_refuses_protected_system_paths() {
-    let crit = Path::new(r"C:\Windows\System32");
-    let res = secure_shred_file(crit, None);
-    assert!(
-        res.is_err(),
-        "Shredder must refuse critical system directory"
-    );
-
-    let self_asset = freemydisk_core::shared::paths::app_data_dir()
-        .expect("app data dir")
-        .join("journal.db");
-    let res2 = secure_shred_file(&self_asset, None);
-    assert!(res2.is_err(), "Shredder must refuse FreeMyDisk database");
 }
 
 #[test]

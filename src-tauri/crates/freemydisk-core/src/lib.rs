@@ -7,7 +7,6 @@ pub mod cleanup {
     pub mod protected_paths;
     pub mod rule_engine;
     pub mod rule_schema;
-    pub mod shredder;
 }
 
 pub mod filesystem {
