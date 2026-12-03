@@ -4,6 +4,7 @@ use super::process_control::ProcessController;
 use super::InstalledAppInfo;
 use freemydisk_platform::{get_platform, PlatformApplications, UninstallerOutcome};
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -57,6 +58,130 @@ pub enum UninstallStage {
     ScanningLeftovers,
 }
 
+/// One progress report: the step, and while waiting for the removal, how much
+/// of the app's install folder is gone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UninstallProgress {
+    pub stage: UninstallStage,
+    /// Size of the install folder before the uninstaller started, when it
+    /// could be measured.
+    pub total_bytes: Option<u64>,
+    /// How much of that is gone so far.
+    pub removed_bytes: Option<u64>,
+    /// True when nothing has been removed for a while: the uninstaller may be
+    /// waiting for an answer, or it was cancelled.
+    pub stalled: bool,
+}
+
+impl UninstallProgress {
+    fn stage(stage: UninstallStage) -> Self {
+        Self {
+            stage,
+            total_bytes: None,
+            removed_bytes: None,
+            stalled: false,
+        }
+    }
+}
+
+/// How long the install folder may stay unchanged before the wait counts as stalled.
+const STALL_AFTER: Duration = Duration::from_secs(60);
+/// How often the install folder is measured while waiting.
+const MEASURE_EVERY: Duration = Duration::from_secs(3);
+/// Folders with more entries than this are not measured (too slow to repeat).
+const MEASURE_MAX_ENTRIES: usize = 300_000;
+
+/// The app's own install folder, when it can stand for the app's files: an
+/// existing folder that is not a drive root or a shared system folder.
+fn removal_folder(app: &InstalledAppInfo) -> Option<PathBuf> {
+    let raw = app.install_location.as_deref()?.trim().trim_matches('"');
+    let path = PathBuf::from(raw);
+    if !path.is_absolute() || !path.is_dir() || path.components().count() < 3 {
+        return None;
+    }
+    let name = path.file_name()?.to_string_lossy().to_ascii_lowercase();
+    const SHARED: [&str; 10] = [
+        "program files",
+        "program files (x86)",
+        "programdata",
+        "windows",
+        "users",
+        "appdata",
+        "local",
+        "roaming",
+        "programs",
+        "common files",
+    ];
+    (!SHARED.contains(&name.as_str())).then_some(path)
+}
+
+/// Total size of the files under `path`; 0 once it is gone. None when the
+/// folder is too large to measure repeatedly.
+fn folder_bytes(path: &Path) -> Option<u64> {
+    if !path.exists() {
+        return Some(0);
+    }
+    let mut total = 0u64;
+    for (count, entry) in walkdir::WalkDir::new(path)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .enumerate()
+    {
+        if count > MEASURE_MAX_ENTRIES {
+            return None;
+        }
+        if entry.file_type().is_file() {
+            total += entry.metadata().map(|m| m.len()).unwrap_or(0);
+        }
+    }
+    Some(total)
+}
+
+/// Follows how much of the install folder the uninstaller has removed.
+struct RemovalTracker {
+    folder: PathBuf,
+    total: u64,
+    remaining: u64,
+    last_change: Instant,
+    last_measure: Instant,
+}
+
+impl RemovalTracker {
+    fn start(app: &InstalledAppInfo) -> Option<Self> {
+        let folder = removal_folder(app)?;
+        let total = folder_bytes(&folder).filter(|b| *b > 0)?;
+        let now = Instant::now();
+        Some(Self {
+            folder,
+            total,
+            remaining: total,
+            last_change: now,
+            last_measure: now,
+        })
+    }
+
+    /// Measures again when due, and returns the progress to report.
+    fn poll(&mut self, stage: UninstallStage) -> UninstallProgress {
+        if self.last_measure.elapsed() >= MEASURE_EVERY {
+            self.last_measure = Instant::now();
+            if let Some(now) = folder_bytes(&self.folder) {
+                if now != self.remaining {
+                    self.remaining = now;
+                    self.last_change = Instant::now();
+                }
+            }
+        }
+        UninstallProgress {
+            stage,
+            total_bytes: Some(self.total),
+            removed_bytes: Some(self.total.saturating_sub(self.remaining)),
+            stalled: self.last_change.elapsed() >= STALL_AFTER,
+        }
+    }
+}
+
 pub struct UninstallOrchestrator;
 
 impl UninstallOrchestrator {
@@ -74,7 +199,7 @@ impl UninstallOrchestrator {
     pub fn uninstall_and_scan(
         app: &InstalledAppInfo,
         stop: &AtomicBool,
-        progress: &dyn Fn(UninstallStage),
+        progress: &dyn Fn(UninstallProgress),
     ) -> Result<UninstallResult, String> {
         Self::uninstall_and_scan_with(
             &get_platform(),
@@ -90,7 +215,7 @@ impl UninstallOrchestrator {
         app: &InstalledAppInfo,
         wait: UninstallWait,
         stop: &AtomicBool,
-        progress: &dyn Fn(UninstallStage),
+        progress: &dyn Fn(UninstallProgress),
     ) -> Result<UninstallResult, String> {
         let uninst_cmd = app.uninstall_string.as_deref().ok_or_else(|| {
             format!(
@@ -100,18 +225,26 @@ impl UninstallOrchestrator {
         })?;
 
         if app.is_running {
-            progress(UninstallStage::ClosingApp);
+            progress(UninstallProgress::stage(UninstallStage::ClosingApp));
             let _ = ProcessController::terminate_app(app);
         }
 
-        progress(UninstallStage::StartingUninstaller);
+        progress(UninstallProgress::stage(
+            UninstallStage::StartingUninstaller,
+        ));
+        // Measured before the uninstaller runs, so progress can be shown as the
+        // share of the install folder that is gone.
+        let tracker = RemovalTracker::start(app);
         let outcome = platform
             .run_uninstaller_and_wait(uninst_cmd, wait.process_timeout, stop, &|| {
-                progress(UninstallStage::UninstallerRunning)
+                progress(UninstallProgress::stage(UninstallStage::UninstallerRunning))
             })
             .map_err(|e| e.to_string())?;
+        log::info!("Uninstaller of '{}' finished: {:?}", app.name, outcome);
 
-        Ok(Self::finish(platform, app, outcome, wait, stop, progress))
+        Ok(Self::finish(
+            platform, app, outcome, wait, stop, progress, tracker,
+        ))
     }
 
     /// Silent variant with engine-tailored switches (MSI, Inno, NSIS, InstallShield,
@@ -146,6 +279,7 @@ impl UninstallOrchestrator {
             wait,
             &AtomicBool::new(false),
             &|_| {},
+            None,
         ))
     }
 
@@ -155,10 +289,17 @@ impl UninstallOrchestrator {
         outcome: UninstallerOutcome,
         wait: UninstallWait,
         stop: &AtomicBool,
-        progress: &dyn Fn(UninstallStage),
+        progress: &dyn Fn(UninstallProgress),
+        mut tracker: Option<RemovalTracker>,
     ) -> UninstallResult {
-        progress(UninstallStage::ConfirmingRemoval);
-        if !Self::wait_until_unregistered(platform, &app.id, wait, stop) {
+        let mut report = || {
+            progress(match tracker.as_mut() {
+                Some(t) => t.poll(UninstallStage::ConfirmingRemoval),
+                None => UninstallProgress::stage(UninstallStage::ConfirmingRemoval),
+            })
+        };
+        report();
+        if !Self::wait_until_unregistered(platform, &app.id, wait, stop, &mut report) {
             let message = match outcome {
                 _ if stop.load(Ordering::SeqCst) => format!(
                     "Stopped waiting for the uninstaller of '{}'. If it is still open, finish it, then scan for leftovers in Leftover Hunter.",
@@ -182,7 +323,7 @@ impl UninstallOrchestrator {
             };
         }
 
-        progress(UninstallStage::ScanningLeftovers);
+        progress(UninstallProgress::stage(UninstallStage::ScanningLeftovers));
         let leftovers = LeftoverScanner::scan_for_app(
             &app.name,
             app.publisher.as_deref(),
@@ -205,6 +346,7 @@ impl UninstallOrchestrator {
         app_id: &str,
         wait: UninstallWait,
         stop: &AtomicBool,
+        on_poll: &mut dyn FnMut(),
     ) -> bool {
         let deadline = Instant::now() + wait.registration_grace;
         loop {
@@ -218,7 +360,75 @@ impl UninstallOrchestrator {
             if Instant::now() >= deadline || stop.load(Ordering::SeqCst) {
                 return false;
             }
+            on_poll();
             std::thread::sleep(wait.poll_interval);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app_at(dir: &Path) -> InstalledAppInfo {
+        InstalledAppInfo {
+            id: "test".to_string(),
+            name: "Test".to_string(),
+            publisher: None,
+            display_version: None,
+            install_location: Some(dir.to_string_lossy().to_string()),
+            uninstall_string: None,
+            estimated_size_bytes: None,
+            install_date: None,
+            is_running: false,
+            display_icon: None,
+            icon_data: None,
+        }
+    }
+
+    #[test]
+    fn tracker_reports_the_removed_share_of_the_install_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("SomeApp");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("a.bin"), vec![0u8; 3000]).unwrap();
+        std::fs::write(dir.join("b.bin"), vec![0u8; 1000]).unwrap();
+
+        let mut tracker = RemovalTracker::start(&app_at(&dir)).unwrap();
+        assert_eq!(tracker.total, 4000);
+
+        std::fs::remove_file(dir.join("a.bin")).unwrap();
+        tracker.last_measure -= MEASURE_EVERY;
+        let p = tracker.poll(UninstallStage::ConfirmingRemoval);
+        assert_eq!(p.total_bytes, Some(4000));
+        assert_eq!(p.removed_bytes, Some(3000));
+        assert!(!p.stalled);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+        tracker.last_measure -= MEASURE_EVERY;
+        let p = tracker.poll(UninstallStage::ConfirmingRemoval);
+        assert_eq!(p.removed_bytes, Some(4000));
+    }
+
+    #[test]
+    fn tracker_reports_a_stall_when_nothing_changes() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("SomeApp");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("a.bin"), vec![0u8; 10]).unwrap();
+
+        let mut tracker = RemovalTracker::start(&app_at(&dir)).unwrap();
+        tracker.last_change -= STALL_AFTER;
+        assert!(tracker.poll(UninstallStage::ConfirmingRemoval).stalled);
+    }
+
+    #[test]
+    fn shared_folders_are_never_tracked() {
+        let mut app = app_at(Path::new(r"C:\Program Files"));
+        assert!(removal_folder(&app).is_none());
+        app.install_location = Some(r"C:\".to_string());
+        assert!(removal_folder(&app).is_none());
+        app.install_location = None;
+        assert!(removal_folder(&app).is_none());
     }
 }

@@ -202,7 +202,12 @@ fn reports_each_step_in_order() {
         &app(),
         quick_wait(),
         &AtomicBool::new(false),
-        &|stage| stages.lock().unwrap().push(stage),
+        &|p| {
+            let mut s = stages.lock().unwrap();
+            if s.last() != Some(&p.stage) {
+                s.push(p.stage);
+            }
+        },
     )
     .unwrap();
     assert!(res.success);

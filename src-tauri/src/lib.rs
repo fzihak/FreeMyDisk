@@ -1789,11 +1789,24 @@ async fn uninstall_and_scan(
     let emitter = app.clone();
     let res = tauri::async_runtime::spawn_blocking(move || {
         // Each step goes to the UI, so it can say what the wait is for.
-        let progress = |stage: freemydisk_core::applications::UninstallStage| {
-            log::info!("Uninstall & Hunt {}: {:?}", target, stage);
+        let last_stage = std::sync::Mutex::new(None);
+        let progress = |p: freemydisk_core::applications::UninstallProgress| {
+            // Log each step once, not every progress tick.
+            if let Ok(mut last) = last_stage.lock() {
+                if *last != Some(p.stage) {
+                    log::info!("Uninstall & Hunt {}: {:?}", target, p.stage);
+                    *last = Some(p.stage);
+                }
+            }
             let _ = emitter.emit(
                 "uninstall-progress",
-                serde_json::json!({ "appId": target, "stage": stage }),
+                serde_json::json!({
+                    "appId": target,
+                    "stage": p.stage,
+                    "totalBytes": p.total_bytes,
+                    "removedBytes": p.removed_bytes,
+                    "stalled": p.stalled,
+                }),
             );
         };
         ApplicationService::new().uninstall_and_scan(&target, &stop.0, &progress)

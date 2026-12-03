@@ -12,7 +12,7 @@ pub use leftovers::models::{
 };
 pub use leftovers::scanner::{LeftoverCleanSummary, LeftoverScanner};
 pub use process_control::ProcessController;
-pub use uninstall::{UninstallOrchestrator, UninstallResult, UninstallStage};
+pub use uninstall::{UninstallOrchestrator, UninstallProgress, UninstallResult, UninstallStage};
 
 pub type UwpAppInfo = RawUwpApp;
 
@@ -109,7 +109,7 @@ impl ApplicationService {
         &self,
         app_id: &str,
         stop: &std::sync::atomic::AtomicBool,
-        progress: &dyn Fn(UninstallStage),
+        progress: &dyn Fn(UninstallProgress),
     ) -> Result<UninstallResult, String> {
         let target_app = ApplicationCatalog::find_application(app_id)?
             .ok_or_else(|| "The selected application is no longer installed.".to_string())?;
