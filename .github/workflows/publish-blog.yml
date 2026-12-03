@@ -7,7 +7,11 @@ on:
     paths: ["blog/**", ".github/scripts/check-articles.mjs", ".github/workflows/publish-blog.yml"]
   push:
     branches: [main]
-    paths: ["blog/**"]
+    paths: ["blog/**", "CHANGELOG.md"]
+  # The website shows the newest version and the changelog, so rebuild it
+  # when a release is published.
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +35,7 @@ jobs:
   publish:
     name: Rebuild website
     needs: check
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'release' || (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Vercel deploy hook
