@@ -624,6 +624,9 @@ export interface TranslationSchema {
     stageConfirmingRemoval: string;
     stageConfirmingRemovalHint: string;
     stageScanningLeftovers: string;
+    removalProgress: string;
+    removalNoProgress: string;
+    removalStalled: string;
     uninstallBloatware: string;
     leftoverCount: string;
     leftoverSize: string;

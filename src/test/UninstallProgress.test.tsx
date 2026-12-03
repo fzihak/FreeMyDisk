@@ -3,7 +3,8 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import { listen } from "@tauri-apps/api/event";
 import { UninstallProgress } from "@/components/applications/UninstallProgress";
 
-type Handler = (e: { payload: { appId: string; stage: string } }) => void;
+type Payload = { appId: string; stage: string; totalBytes?: number; removedBytes?: number; stalled?: boolean };
+type Handler = (e: { payload: Payload }) => void;
 let handler: Handler | undefined;
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -34,6 +35,28 @@ describe("UninstallProgress", () => {
     // Events for another app are ignored.
     act(() => handler?.({ payload: { appId: "other", stage: "scanning_leftovers" } }));
     expect(screen.getByText(/Microsoft Office can take a few minutes/)).toBeInTheDocument();
+  });
+
+  it("shows how much of the install folder is gone, and a stall", async () => {
+    render(<UninstallProgress appId="x" appName="X" wasRunning={false} onStop={() => {}} />);
+    await act(async () => {});
+    act(() => handler?.({ payload: { appId: "x", stage: "confirming_removal" } }));
+    expect(screen.getByText(/reports no progress/)).toBeInTheDocument();
+
+    act(() =>
+      handler?.({
+        payload: { appId: "x", stage: "confirming_removal", totalBytes: 2048, removedBytes: 1024, stalled: false },
+      })
+    );
+    expect(screen.getByText("50% removed (1.0 KB of 2.0 KB)")).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing has been removed/)).not.toBeInTheDocument();
+
+    act(() =>
+      handler?.({
+        payload: { appId: "x", stage: "confirming_removal", totalBytes: 2048, removedBytes: 1024, stalled: true },
+      })
+    );
+    expect(screen.getByText(/Nothing has been removed for a minute/)).toBeInTheDocument();
   });
 
   it("calls onStop from Stop waiting", () => {
