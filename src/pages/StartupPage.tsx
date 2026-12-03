@@ -35,6 +35,10 @@ type FilterMode = "all" | "enabled" | "disabled" | "high" | "critical";
 const controlClass =
   "h-8 rounded-md bg-[var(--bg-input)] border border-[var(--border-card)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] disabled:opacity-50";
 
+/** Fills `{name}` placeholders in a translated string. */
+const fill = (template: string, vars: Record<string, string | number>): string =>
+  template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+
 export const StartupPage: React.FC = () => {
   const { t } = useI18nStore();
   const [items, setItems] = useState<StartupItem[]>([]);
@@ -53,7 +57,7 @@ export const StartupPage: React.FC = () => {
       setItems(res);
     } catch (e) {
       console.error("Failed to load startup items:", e);
-      setErrorBanner(`Failed to load startup items: ${e}`);
+      setErrorBanner(fill(t.startup.loadFailedMsg, { error: String(e) }));
     } finally {
       setLoading(false);
     }
@@ -77,20 +81,20 @@ export const StartupPage: React.FC = () => {
         );
         setActionSuccess(
           !item.enabled
-            ? `Enabled startup item "${item.name}".`
-            : `Disabled startup item "${item.name}". Boot speed optimized.`
+            ? fill(t.startup.enabledMsg, { name: item.name })
+            : fill(t.startup.disabledMsg, { name: item.name })
         );
         setTimeout(() => setActionSuccess(null), 4000);
       } else {
-        setErrorBanner(`Could not update startup item "${item.name}".`);
+        setErrorBanner(fill(t.startup.updateFailedMsg, { name: item.name }));
       }
     } catch (e) {
       console.error("Failed to toggle startup item:", e);
       const msg = String(e || "");
       if (msg.toLowerCase().includes("declined") || msg.toLowerCase().includes("canceled") || msg.toLowerCase().includes("cancelled")) {
-        setErrorBanner(`Administrator permission was not granted.`);
+        setErrorBanner(t.startup.adminDeclinedMsg);
       } else {
-        setErrorBanner(`Error toggling startup item: ${msg}`);
+        setErrorBanner(fill(t.startup.toggleErrorMsg, { error: msg }));
       }
     }
   };
@@ -104,18 +108,18 @@ export const StartupPage: React.FC = () => {
 
       if (success) {
         setItems((prev) => prev.filter((i) => i.id !== itemToDelete.id));
-        setActionSuccess(`Removed "${itemToDelete.name}" from Windows startup.`);
+        setActionSuccess(fill(t.startup.removedMsg, { name: itemToDelete.name }));
         setTimeout(() => setActionSuccess(null), 4000);
       } else {
-        setErrorBanner(`Failed to remove "${itemToDelete.name}".`);
+        setErrorBanner(fill(t.startup.removeFailedMsg, { name: itemToDelete.name }));
       }
     } catch (e) {
       console.error("Failed to delete startup item:", e);
       const msg = String(e || "");
       if (msg.toLowerCase().includes("declined") || msg.toLowerCase().includes("canceled") || msg.toLowerCase().includes("cancelled")) {
-        setErrorBanner(`Administrator permission was not granted.`);
+        setErrorBanner(t.startup.adminDeclinedMsg);
       } else {
-        setErrorBanner(`Error removing item: ${msg}`);
+        setErrorBanner(fill(t.startup.removeErrorMsg, { error: msg }));
       }
     } finally {
       setItemToDelete(null);

@@ -750,9 +750,9 @@ export const CleanupPage: React.FC = () => {
                 <span className="font-ibm-mono text-[var(--text-primary)] font-semibold">{totalSelectedItems.toLocaleString()}</span>
               </div>
               <div className="flex justify-between px-3 py-2 text-[var(--text-secondary)]">
-                <span>Safety route</span>
+                <span>{t.cleanup.confirmMethodLabel}</span>
                 <span className={`font-semibold ${alwaysTrashOverride ? "text-[var(--success)]" : "text-[var(--brand-amber)]"}`}>
-                  {alwaysTrashOverride ? "Recycle Bin (Safe)" : "Immediate Purge"}
+                  {alwaysTrashOverride ? t.cleanup.routeAlwaysTrash : t.cleanup.routeMixed}
                 </span>
               </div>
             </div>

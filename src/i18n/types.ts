@@ -302,6 +302,9 @@ export interface TranslationSchema {
     statusRecycled: string;
     statusDeleted: string;
     statusPartlyDeleted: string;
+    confirmMethodLabel: string;
+    routeAlwaysTrash: string;
+    routeMixed: string;
     tabSystemCleaners: string;
     tabDeveloperProjects: string;
     tabAiAndToolchains: string;
@@ -540,6 +543,10 @@ export interface TranslationSchema {
     filesRecycledTitle: string;
     foldersRecycledTitle: string;
     trashErrorTitle: string;
+    confirmSelectedCopies: string;
+    confirmSpaceToReclaim: string;
+    confirmMethod: string;
+    confirmMethodRecycleBin: string;
     rescan: string;
     scanning: string;
     cancelScan: string;
@@ -617,6 +624,9 @@ export interface TranslationSchema {
     confidenceLow: string;
     confirmUwpTitle: string;
     confirmUwpDesc: string;
+    uwpUninstalledMsg: string;
+    uwpUninstallFailedMsg: string;
+    uwpUninstallErrorMsg: string;
     confirmWin32Title: string;
     confirmWin32Desc: string;
     noAppsFound: string;
@@ -652,6 +662,15 @@ export interface TranslationSchema {
     title: string;
     subtitle: string;
     filterAll: string;
+    loadFailedMsg: string;
+    enabledMsg: string;
+    disabledMsg: string;
+    updateFailedMsg: string;
+    adminDeclinedMsg: string;
+    toggleErrorMsg: string;
+    removedMsg: string;
+    removeFailedMsg: string;
+    removeErrorMsg: string;
     filterEnabled: string;
     filterDisabled: string;
     filterHigh: string;

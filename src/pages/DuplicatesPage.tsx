@@ -1031,16 +1031,16 @@ export const DuplicatesPage: React.FC = () => {
 
             <div className="rounded-md border border-[var(--border-card)] bg-[var(--fill-subtle)] p-3 text-sm space-y-2">
               <div className="flex justify-between text-[var(--text-secondary)]">
-                <span>Selected duplicate copies:</span>
+                <span>{t.duplicates.confirmSelectedCopies}</span>
                 <span className="font-ibm-mono text-[var(--text-primary)] font-semibold">{totalSelectedCount}</span>
               </div>
               <div className="flex justify-between text-[var(--text-secondary)]">
-                <span>Space to reclaim:</span>
+                <span>{t.duplicates.confirmSpaceToReclaim}</span>
                 <span className="font-ibm-mono text-[var(--success)] font-semibold">{formatBytes(totalSelectedBytes)}</span>
               </div>
               <div className="flex justify-between text-[var(--text-secondary)]">
-                <span>Disposal method:</span>
-                <span className="text-[var(--success)] font-medium">Windows Recycle Bin (Restorable)</span>
+                <span>{t.duplicates.confirmMethod}</span>
+                <span className="text-[var(--success)] font-medium">{t.duplicates.confirmMethodRecycleBin}</span>
               </div>
             </div>
 

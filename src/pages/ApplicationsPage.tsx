@@ -128,6 +128,10 @@ export interface UninstallResult {
   leftovers?: LeftoverGroup | null;
 }
 
+/** Fills `{name}` placeholders in a translated string. */
+const fill = (template: string, vars: Record<string, string | number>): string =>
+  template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+
 export const ApplicationsPage: React.FC = () => {
   const { t } = useI18nStore();
   const [activeTab, setActiveTab] = useState<"installed" | "uwp" | "leftovers">("installed");
@@ -230,15 +234,15 @@ export const ApplicationsPage: React.FC = () => {
         packageFullName: pkg.package_full_name,
       });
       if (success) {
-        setNotification(`Successfully uninstalled "${pkg.display_name}".`);
+        setNotification(fill(t.applications.uwpUninstalledMsg, { name: pkg.display_name }));
         setUwpApps((prev) => prev.filter((a) => a.package_full_name !== pkg.package_full_name));
         setTimeout(() => setNotification(null), 5000);
       } else {
-        setNotification(`Failed to uninstall "${pkg.display_name}".`);
+        setNotification(fill(t.applications.uwpUninstallFailedMsg, { name: pkg.display_name }));
       }
     } catch (e) {
       console.error("UWP uninstallation failed:", e);
-      setNotification(`Error uninstalling package: ${e}`);
+      setNotification(fill(t.applications.uwpUninstallErrorMsg, { error: String(e) }));
     } finally {
       setUninstallingPkg(null);
       setConfirmUwpTarget(null);
