@@ -34,6 +34,13 @@ export const failedTrashItems = (
     .map((r) => ({ path: r.path, error: r.error, status: "pending" as const }));
 };
 
+/** Lower-case, forward-slash form for comparing paths from different sources. */
+export const normalizePath = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+
+/** Paths the dialog removed from disk (moved to the bin or deleted, also in part). */
+export const resolvedPaths = (items: FailedTrashItem[]): Set<string> =>
+  new Set(items.filter((i) => i.status !== "pending").map((i) => normalizePath(i.path)));
+
 type Reason = "admin" | "inUse" | "other";
 
 const classify = (error?: string | null): Reason => {
@@ -48,8 +55,11 @@ const classify = (error?: string | null): Reason => {
 interface Props {
   items: FailedTrashItem[];
   onChange: (items: FailedTrashItem[]) => void;
-  /** Called when the dialog closes; anything not resolved stays on disk. */
-  onClose: () => void;
+  /**
+   * Called when the dialog closes, with the final state of every item; anything
+   * still pending stays on disk.
+   */
+  onClose: (items: FailedTrashItem[]) => void;
 }
 
 /**
@@ -64,11 +74,11 @@ export const FailedTrashDialog: React.FC<Props> = ({ items, onChange, onClose })
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onClose();
+      if (e.key === "Escape" && !busy) onClose(items);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
+  }, [busy, items, onClose]);
 
   const run = async (command: "retry_failed_trash" | "force_delete_permanently") => {
     setBusy(true);
@@ -95,7 +105,7 @@ export const FailedTrashDialog: React.FC<Props> = ({ items, onChange, onClose })
     setBusy(false);
     if (next.every((i) => i.status !== "pending")) {
       toast.success(t.cleanup.cleanComplete, "");
-      onClose();
+      onClose(next);
     }
   };
 
@@ -122,7 +132,7 @@ export const FailedTrashDialog: React.FC<Props> = ({ items, onChange, onClose })
   return (
     <div
       className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
-      onClick={() => !busy && onClose()}
+      onClick={() => !busy && onClose(items)}
     >
       <Card
         className="max-w-2xl w-full p-6 space-y-4 shadow-xl"
@@ -144,7 +154,7 @@ export const FailedTrashDialog: React.FC<Props> = ({ items, onChange, onClose })
             </p>
           </div>
           <button
-            onClick={onClose}
+            onClick={() => onClose(items)}
             disabled={busy}
             aria-label={t.common.dismiss}
             className="p-1.5 rounded-md text-[var(--text-muted)] hover:bg-[var(--fill-subtle)] hover:text-[var(--text-primary)] disabled:opacity-40"
@@ -178,7 +188,7 @@ export const FailedTrashDialog: React.FC<Props> = ({ items, onChange, onClose })
         <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{t.cleanup.trashFailedHelp}</p>
 
         <div className="flex items-center justify-end gap-2 pt-2">
-          <WinUIButton variant="standard" onClick={onClose} disabled={busy}>
+          <WinUIButton variant="standard" onClick={() => onClose(items)} disabled={busy}>
             {pending.length > 0 ? t.cleanup.keepAllAction : t.common.dismiss}
           </WinUIButton>
           <WinUIButton

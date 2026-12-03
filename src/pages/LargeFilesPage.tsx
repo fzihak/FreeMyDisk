@@ -25,6 +25,13 @@ import {
   DismissCircle20Regular,
 } from "@fluentui/react-icons";
 import { describeDisposal } from "@/utils/disposal";
+import {
+  FailedTrashDialog,
+  failedTrashItems,
+  normalizePath,
+  resolvedPaths,
+  type FailedTrashItem,
+} from "@/components/cleanup/FailedTrashDialog";
 
 interface StorageVolumeInfo {
   mount_point: string;
@@ -65,6 +72,7 @@ interface DisposalSummary {
   failed_items: number;
   total_freed_bytes: number;
   recycled_bytes?: number;
+  results: DisposalItemResult[];
   failed_trash_paths: string[];
 }
 
@@ -125,6 +133,24 @@ export const LargeFilesPage: React.FC = () => {
   const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
   const [batchTrashing, setBatchTrashing] = useState<boolean>(false);
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
+  // Files the Recycle Bin refused (in use, or too big for it).
+  const [failedItems, setFailedItems] = useState<FailedTrashItem[]>([]);
+
+  /** Drops files that are gone from disk from the list and the selection. */
+  const removeFromResults = (removed: Set<string>) => {
+    if (removed.size === 0) return;
+    setScanResult((prev) => {
+      if (!prev) return prev;
+      const files = prev.files.filter((f) => !removed.has(normalizePath(f.path)));
+      return {
+        ...prev,
+        total_files: files.length,
+        total_bytes: files.reduce((acc, f) => acc + f.size_bytes, 0),
+        files,
+      };
+    });
+    setSelectedPaths((prev) => new Set(Array.from(prev).filter((p) => !removed.has(normalizePath(p)))));
+  };
 
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return "0 B";
@@ -212,6 +238,9 @@ export const LargeFilesPage: React.FC = () => {
         setNotification(message);
         toast.success(t.largeFiles.fileRecycledTitle, message);
         setTimeout(() => setNotification(null), 5000);
+      } else if (res.route_used === "trash") {
+        // Refused by the Recycle Bin: let the user retry or delete it permanently.
+        setFailedItems([{ path: res.path, error: res.error, status: "pending" }]);
       } else {
         toast.error(t.largeFiles.recycleFailedTitle, res.error || t.largeFiles.unknownError);
       }
@@ -231,21 +260,13 @@ export const LargeFilesPage: React.FC = () => {
         paths: pathsToTrash,
       });
 
-      const normalize = (p: string) => p.replace(/\\/g, "/").toLowerCase();
-      const failedSet = new Set((summary.failed_trash_paths || []).map(normalize));
-      const successfulSet = new Set(pathsToTrash.filter((p) => !failedSet.has(normalize(p))).map(normalize));
-
-      const remainingFiles = scanResult.files.filter((f) => !successfulSet.has(normalize(f.path)));
-
-      setScanResult({
-        ...scanResult,
-        total_files: remainingFiles.length,
-        total_bytes: remainingFiles.reduce((acc, f) => acc + f.size_bytes, 0),
-        files: remainingFiles,
-      });
-
-      const remainingSelected = new Set(pathsToTrash.filter((p) => failedSet.has(normalize(p))));
-      setSelectedPaths(remainingSelected);
+      // Only files the backend reports as removed leave the list; refused,
+      // protected or unscanned ones stay visible.
+      removeFromResults(
+        new Set(summary.results.filter((r) => r.success).map((r) => normalizePath(r.path)))
+      );
+      const refused = failedTrashItems(summary.results, summary.failed_trash_paths || []);
+      if (refused.length > 0) setFailedItems(refused);
 
       if (summary.successful_items > 0) {
         toast.success(
@@ -253,8 +274,9 @@ export const LargeFilesPage: React.FC = () => {
           `${summary.successful_items} ${t.common.files} · ${describeDisposal(summary, t, formatBytes)}`
         );
       }
-      if (summary.failed_items > 0) {
-        toast.error(t.largeFiles.someFailedTitle, fill(t.largeFiles.someFailedDesc, { count: summary.failed_items }));
+      const otherFailures = summary.failed_items - refused.length;
+      if (otherFailures > 0) {
+        toast.error(t.largeFiles.someFailedTitle, fill(t.largeFiles.someFailedDesc, { count: otherFailures }));
       }
       setShowConfirmModal(false);
     } catch (e: any) {
@@ -966,6 +988,16 @@ export const LargeFilesPage: React.FC = () => {
             </div>
           </Card>
         </div>
+      )}
+      {failedItems.length > 0 && (
+        <FailedTrashDialog
+          items={failedItems}
+          onChange={setFailedItems}
+          onClose={(items) => {
+            removeFromResults(resolvedPaths(items));
+            setFailedItems([]);
+          }}
+        />
       )}
     </Page>
   );
