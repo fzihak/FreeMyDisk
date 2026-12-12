@@ -27,6 +27,7 @@ import {
   WeatherMoon20Regular,
 } from "@fluentui/react-icons";
 import { VirtualizationView } from "@/components/optimization/VirtualizationView";
+import { DevRuntimeView } from "@/components/optimization/DevRuntimeView";
 
 export interface ExplorerSettings {
   show_file_extensions: boolean;
@@ -77,8 +78,9 @@ export const OptimizationPage: React.FC = () => {
     text: string;
   } | null>(null);
   const [togglingExplorer, setTogglingExplorer] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"system" | "virtualization">("system");
+  const [activeTab, setActiveTab] = useState<"system" | "virtualization" | "dev_runtime">("system");
   const [virtRefreshToken, setVirtRefreshToken] = useState(0);
+  const [devRefreshToken, setDevRefreshToken] = useState(0);
 
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return "0 B";
@@ -347,7 +349,13 @@ export const OptimizationPage: React.FC = () => {
         actions={
           <WinUIButton
             variant="standard"
-            onClick={isSystemTab ? loadOverview : () => setVirtRefreshToken((n) => n + 1)}
+            onClick={
+              isSystemTab
+                ? loadOverview
+                : activeTab === "virtualization"
+                ? () => setVirtRefreshToken((n) => n + 1)
+                : () => setDevRefreshToken((n) => n + 1)
+            }
             disabled={isSystemTab && loading}
             icon={<ArrowClockwise20Regular className={`w-4 h-4 ${isSystemTab && loading ? "animate-spin" : ""}`} />}
           >
@@ -356,10 +364,11 @@ export const OptimizationPage: React.FC = () => {
         }
       />
 
-      <FilterTabs<"system" | "virtualization">
+      <FilterTabs<"system" | "virtualization" | "dev_runtime">
         items={[
           { id: "system", label: t.virtualization.tabSystem },
           { id: "virtualization", label: t.virtualization.tabVirtualization },
+          { id: "dev_runtime", label: "Services, Orphans & Ports" },
         ]}
         value={activeTab}
         onChange={setActiveTab}
@@ -552,8 +561,10 @@ export const OptimizationPage: React.FC = () => {
             </div>
           </Card>
         </>
-      ) : (
+      ) : activeTab === "virtualization" ? (
         <VirtualizationView refreshToken={virtRefreshToken} />
+      ) : (
+        <DevRuntimeView refreshToken={devRefreshToken} />
       )}
     </Page>
   );

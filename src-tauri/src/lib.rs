@@ -2385,6 +2385,58 @@ async fn clean_conda_cache() -> Result<u64, String> {
     .map_err(ipc_error)?
 }
 
+#[tauri::command]
+async fn list_dev_orphans_cmd() -> Vec<freemydisk_core::optimization::DevOrphanProcess> {
+    tauri::async_runtime::spawn_blocking(freemydisk_core::optimization::list_dev_orphans)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn list_tcp_dev_ports_cmd(
+    include_all: Option<bool>,
+    includeAll: Option<bool>,
+) -> Vec<freemydisk_core::optimization::TcpPortEntry> {
+    let all = include_all.or(includeAll).unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::optimization::list_tcp_dev_ports(all)
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn terminate_dev_pids_cmd(pids: Vec<u32>) -> freemydisk_core::optimization::TerminateResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::optimization::terminate_dev_pids(&pids)
+    })
+    .await
+    .unwrap_or(freemydisk_core::optimization::TerminateResult {
+        terminated: Vec::new(),
+        refused: vec!["Background task failed".to_string()],
+    })
+}
+
+#[tauri::command]
+async fn list_windows_services_cmd() -> Vec<freemydisk_core::optimization::WindowsServiceItem> {
+    tauri::async_runtime::spawn_blocking(freemydisk_core::optimization::list_windows_services)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn act_windows_service_cmd(
+    name: String,
+    action: String,
+) -> Result<freemydisk_core::optimization::WindowsServiceItem, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::optimization::act_windows_service(&name, &action)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
 /// Hides the window, cancels running scans and disposals, waits for them to stop
 /// at an item boundary, flushes the journal and exits.
 fn shut_down_gracefully(app: &AppHandle) {
@@ -2629,6 +2681,11 @@ pub fn run() {
             scan_conda_cache,
             clean_conda_cache,
             remediate_interrupted_session,
+            list_dev_orphans_cmd,
+            list_tcp_dev_ports_cmd,
+            terminate_dev_pids_cmd,
+            list_windows_services_cmd,
+            act_windows_service_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FreeMyDisk application");
