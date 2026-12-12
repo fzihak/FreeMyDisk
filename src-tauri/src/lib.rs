@@ -2385,6 +2385,80 @@ async fn clean_conda_cache() -> Result<u64, String> {
     .map_err(ipc_error)?
 }
 
+#[tauri::command]
+async fn scan_orphan_registry_entries_cmd(
+) -> Result<Vec<freemydisk_core::system_maintenance::OrphanRegistryItem>, String> {
+    tauri::async_runtime::spawn_blocking(
+        freemydisk_core::system_maintenance::scan_orphan_registry_entries,
+    )
+    .await
+    .map_err(ipc_error)
+}
+
+#[tauri::command]
+async fn clean_orphan_registry_entries_cmd(
+    ids: Vec<String>,
+) -> Result<freemydisk_core::system_maintenance::RegistryCleanResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::system_maintenance::clean_orphan_registry_entries(&ids)
+    })
+    .await
+    .map_err(ipc_error)
+}
+
+#[tauri::command]
+async fn scan_security_checks_cmd(
+) -> Result<Vec<freemydisk_core::system_maintenance::SecurityCheckStatus>, String> {
+    tauri::async_runtime::spawn_blocking(freemydisk_core::system_maintenance::scan_security_checks)
+        .await
+        .map_err(ipc_error)
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn fix_security_check_cmd(
+    check_id: Option<String>,
+    checkId: Option<String>,
+) -> Result<String, String> {
+    let id = check_id
+        .or(checkId)
+        .ok_or_else(|| "Missing check id".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::system_maintenance::fix_security_check(&id)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
+fn load_care_undo_cmd() -> Vec<freemydisk_core::system_maintenance::CareUndoEntry> {
+    freemydisk_core::system_maintenance::load_care_undo()
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn undo_care_entry_cmd(
+    entry_id: Option<String>,
+    entryId: Option<String>,
+) -> Result<String, String> {
+    let id = entry_id
+        .or(entryId)
+        .ok_or_else(|| "Missing undo entry id".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::system_maintenance::undo_care_entry(&id)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
+async fn scan_drive_health_cmd(
+) -> Result<freemydisk_core::system_maintenance::DriveHealthReport, String> {
+    tauri::async_runtime::spawn_blocking(freemydisk_core::system_maintenance::scan_drive_health)
+        .await
+        .map_err(ipc_error)
+}
+
 /// Hides the window, cancels running scans and disposals, waits for them to stop
 /// at an item boundary, flushes the journal and exits.
 fn shut_down_gracefully(app: &AppHandle) {
@@ -2629,6 +2703,13 @@ pub fn run() {
             scan_conda_cache,
             clean_conda_cache,
             remediate_interrupted_session,
+            scan_orphan_registry_entries_cmd,
+            clean_orphan_registry_entries_cmd,
+            scan_security_checks_cmd,
+            fix_security_check_cmd,
+            load_care_undo_cmd,
+            undo_care_entry_cmd,
+            scan_drive_health_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FreeMyDisk application");

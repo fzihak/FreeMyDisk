@@ -2,7 +2,8 @@ import React, { useEffect, useState, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18nStore } from "@/i18n";
 import { WinUIButton } from "@/components/winui/WinUIButton";
-import { Page, PageHeader, SectionTitle, Card, StatCard, Badge, riskTone, EmptyState } from "@/components/ui";
+import { Page, PageHeader, SectionTitle, Card, StatCard, Badge, riskTone, EmptyState, FilterTabs } from "@/components/ui";
+import { RegistryAndSecurityView, DriveHealthView } from "@/components/maintenance/CareSecurityHealthView";
 import {
   Wrench20Regular,
   Play20Regular,
@@ -39,6 +40,7 @@ export interface TaskExecutionResult {
 
 export const SystemMaintenancePage: React.FC = () => {
   const { t } = useI18nStore();
+  const [activeTab, setActiveTab] = useState<"tasks" | "care" | "health">("tasks");
   const [tasks, setTasks] = useState<MaintenanceTask[]>([]);
   const [loading, setLoading] = useState(false);
   const [runningTaskId, setRunningTaskId] = useState<string | null>(null);
@@ -152,29 +154,47 @@ export const SystemMaintenancePage: React.FC = () => {
         title={t.maintenance.title}
         description={t.maintenance.subtitle}
         actions={
-          <>
-            <span title={t.common.refresh}>
+          activeTab === "tasks" ? (
+            <>
+              <span title={t.common.refresh}>
+                <WinUIButton
+                  variant="standard"
+                  className="w-8 !px-0"
+                  onClick={loadTasks}
+                  disabled={loading}
+                  aria-label={t.common.refresh}
+                  icon={<ArrowClockwise20Regular className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />}
+                />
+              </span>
               <WinUIButton
-                variant="standard"
-                className="w-8 !px-0"
-                onClick={loadTasks}
-                disabled={loading}
-                aria-label={t.common.refresh}
-                icon={<ArrowClockwise20Regular className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />}
-              />
-            </span>
-            <WinUIButton
-              variant="primary"
-              onClick={handleRunAllRecommended}
-              disabled={batchRunning || runningTaskId !== null}
-              icon={<Sparkle20Regular className={`w-4 h-4 ${batchRunning ? "animate-spin" : ""}`} />}
-            >
-              {batchRunning ? t.maintenance.runningBatch : t.maintenance.runAllRecommended}
-            </WinUIButton>
-          </>
+                variant="primary"
+                onClick={handleRunAllRecommended}
+                disabled={batchRunning || runningTaskId !== null}
+                icon={<Sparkle20Regular className={`w-4 h-4 ${batchRunning ? "animate-spin" : ""}`} />}
+              >
+                {batchRunning ? t.maintenance.runningBatch : t.maintenance.runAllRecommended}
+              </WinUIButton>
+            </>
+          ) : undefined
         }
       />
 
+      <FilterTabs
+        value={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { id: "tasks", label: "Maintenance Tasks", count: tasks.length },
+          { id: "care", label: "Registry & Security" },
+          { id: "health", label: "Drive Health (SMART)" },
+        ]}
+      />
+
+      {activeTab === "care" ? (
+        <RegistryAndSecurityView />
+      ) : activeTab === "health" ? (
+        <DriveHealthView />
+      ) : (
+      <>
       {/* Stat row */}
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard
@@ -273,6 +293,8 @@ export const SystemMaintenancePage: React.FC = () => {
             })}
           </div>
         </Card>
+      )}
+      </>
       )}
     </Page>
   );

@@ -1,6 +1,13 @@
+pub mod care_engine;
 pub mod elevation_client;
 pub mod rescue;
 pub mod response_pipe;
+pub use care_engine::{
+    clean_orphan_registry_entries, fix_security_check, load_care_undo, scan_drive_health,
+    scan_orphan_registry_entries, scan_security_checks, undo_care_entry, CareUndoEntry,
+    DriveHealthReport, OrphanRegistryItem, PhysicalDriveHealth, RegistryCleanResult,
+    SecurityCheckStatus, VolumeDirtyStatus,
+};
 pub use elevation_client::{ElevatedClient, ElevatedRequest, ElevatedResponse};
 pub use rescue::{EmergencyRescueReport, RescueContext, RescueProgress};
 
