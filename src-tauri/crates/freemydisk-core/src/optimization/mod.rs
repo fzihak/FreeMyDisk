@@ -1,3 +1,17 @@
+pub mod responsiveness;
+pub mod system_tweaks;
+
+pub use responsiveness::{
+    apply_responsiveness_tweak, get_responsiveness_overview, read_memory_pressure,
+    reclaim_wsl_page_cache, release_ram_working_sets, undo_responsiveness_entry,
+    MemoryPressureSnapshot, PressureLevel, RamReleaseResult, ResponsivenessItem,
+    ResponsivenessOverview, TopMemoryApp, TuneActionResult, TuneJournalEntry,
+};
+pub use system_tweaks::{
+    get_system_tweaks_overview, set_system_tweak, undo_all_system_tweaks, SystemTweakActionResult,
+    SystemTweakItem, SystemTweaksOverview, TweakCategory,
+};
+
 use freemydisk_platform::{get_platform, PlatformOptimization};
 use serde::{Deserialize, Serialize};
 

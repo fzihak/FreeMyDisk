@@ -2385,6 +2385,129 @@ async fn clean_conda_cache() -> Result<u64, String> {
     .map_err(ipc_error)?
 }
 
+#[tauri::command]
+async fn read_memory_pressure_cmd() -> freemydisk_core::optimization::MemoryPressureSnapshot {
+    tauri::async_runtime::spawn_blocking(freemydisk_core::optimization::read_memory_pressure)
+        .await
+        .unwrap_or_else(|_| freemydisk_core::optimization::MemoryPressureSnapshot {
+            timestamp: 0,
+            total_bytes: 0,
+            available_bytes: 0,
+            avail_pct: 100.0,
+            commit_used_bytes: 0,
+            commit_limit_bytes: 0,
+            commit_pct: 0.0,
+            pages_in_per_sec: 0.0,
+            pagefile_used_bytes: None,
+            level: freemydisk_core::optimization::PressureLevel::Low,
+            top_apps: Vec::new(),
+        })
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn release_ram_working_sets_cmd(
+    skip_foreground: Option<bool>,
+    skipForeground: Option<bool>,
+) -> Result<freemydisk_core::optimization::RamReleaseResult, String> {
+    let skip = skip_foreground.or(skipForeground).unwrap_or(true);
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::optimization::release_ram_working_sets(skip)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
+async fn reclaim_wsl_page_cache_cmd() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(freemydisk_core::optimization::reclaim_wsl_page_cache)
+        .await
+        .map_err(ipc_error)?
+}
+
+#[tauri::command]
+async fn get_responsiveness_overview_cmd() -> freemydisk_core::optimization::ResponsivenessOverview
+{
+    tauri::async_runtime::spawn_blocking(freemydisk_core::optimization::get_responsiveness_overview)
+        .await
+        .unwrap_or(freemydisk_core::optimization::ResponsivenessOverview {
+            items: Vec::new(),
+            good_chips: Vec::new(),
+            journal: Vec::new(),
+        })
+}
+
+#[tauri::command]
+async fn apply_responsiveness_tweak_cmd(
+    id: String,
+) -> freemydisk_core::optimization::TuneActionResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::optimization::apply_responsiveness_tweak(&id)
+    })
+    .await
+    .unwrap_or(freemydisk_core::optimization::TuneActionResult {
+        id: String::new(),
+        ok: false,
+        message: "Background task failed".into(),
+        entry_id: None,
+    })
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn undo_responsiveness_entry_cmd(
+    entry_id: Option<String>,
+    entryId: Option<String>,
+) -> Result<freemydisk_core::optimization::TuneActionResult, String> {
+    let id = entry_id
+        .or(entryId)
+        .ok_or_else(|| "Missing journal entry id".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::optimization::undo_responsiveness_entry(&id)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
+async fn get_system_tweaks_overview_cmd() -> freemydisk_core::optimization::SystemTweaksOverview {
+    tauri::async_runtime::spawn_blocking(freemydisk_core::optimization::get_system_tweaks_overview)
+        .await
+        .unwrap_or(freemydisk_core::optimization::SystemTweaksOverview {
+            windows_build: 0,
+            is_elevated: false,
+            total_count: 0,
+            applied_count: 0,
+            backup_count: 0,
+            items: Vec::new(),
+        })
+}
+
+#[tauri::command]
+async fn set_system_tweak_cmd(
+    id: String,
+    enable: bool,
+) -> freemydisk_core::optimization::SystemTweakActionResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::optimization::set_system_tweak(&id, enable)
+    })
+    .await
+    .unwrap_or(freemydisk_core::optimization::SystemTweakActionResult {
+        id: String::new(),
+        success: false,
+        applied: false,
+        message: "Background task failed".into(),
+        requires_explorer_restart: false,
+    })
+}
+
+#[tauri::command]
+async fn undo_all_system_tweaks_cmd() -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(freemydisk_core::optimization::undo_all_system_tweaks)
+        .await
+        .map_err(ipc_error)?
+}
+
 /// Hides the window, cancels running scans and disposals, waits for them to stop
 /// at an item boundary, flushes the journal and exits.
 fn shut_down_gracefully(app: &AppHandle) {
@@ -2629,6 +2752,15 @@ pub fn run() {
             scan_conda_cache,
             clean_conda_cache,
             remediate_interrupted_session,
+            read_memory_pressure_cmd,
+            release_ram_working_sets_cmd,
+            reclaim_wsl_page_cache_cmd,
+            get_responsiveness_overview_cmd,
+            apply_responsiveness_tweak_cmd,
+            undo_responsiveness_entry_cmd,
+            get_system_tweaks_overview_cmd,
+            set_system_tweak_cmd,
+            undo_all_system_tweaks_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FreeMyDisk application");

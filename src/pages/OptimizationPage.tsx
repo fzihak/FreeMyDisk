@@ -27,6 +27,8 @@ import {
   WeatherMoon20Regular,
 } from "@fluentui/react-icons";
 import { VirtualizationView } from "@/components/optimization/VirtualizationView";
+import { ResponsivenessView } from "@/components/optimization/ResponsivenessView";
+import { SystemTweaksView } from "@/components/optimization/SystemTweaksView";
 
 export interface ExplorerSettings {
   show_file_extensions: boolean;
@@ -77,8 +79,12 @@ export const OptimizationPage: React.FC = () => {
     text: string;
   } | null>(null);
   const [togglingExplorer, setTogglingExplorer] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"system" | "virtualization">("system");
+  const [activeTab, setActiveTab] = useState<
+    "system" | "virtualization" | "responsiveness" | "tweaks"
+  >("system");
   const [virtRefreshToken, setVirtRefreshToken] = useState(0);
+  const [respRefreshToken, setRespRefreshToken] = useState(0);
+  const [tweaksRefreshToken, setTweaksRefreshToken] = useState(0);
 
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return "0 B";
@@ -347,7 +353,15 @@ export const OptimizationPage: React.FC = () => {
         actions={
           <WinUIButton
             variant="standard"
-            onClick={isSystemTab ? loadOverview : () => setVirtRefreshToken((n) => n + 1)}
+            onClick={
+              isSystemTab
+                ? loadOverview
+                : activeTab === "virtualization"
+                ? () => setVirtRefreshToken((n) => n + 1)
+                : activeTab === "responsiveness"
+                ? () => setRespRefreshToken((n) => n + 1)
+                : () => setTweaksRefreshToken((n) => n + 1)
+            }
             disabled={isSystemTab && loading}
             icon={<ArrowClockwise20Regular className={`w-4 h-4 ${isSystemTab && loading ? "animate-spin" : ""}`} />}
           >
@@ -356,10 +370,12 @@ export const OptimizationPage: React.FC = () => {
         }
       />
 
-      <FilterTabs<"system" | "virtualization">
+      <FilterTabs<"system" | "virtualization" | "responsiveness" | "tweaks">
         items={[
           { id: "system", label: t.virtualization.tabSystem },
           { id: "virtualization", label: t.virtualization.tabVirtualization },
+          { id: "responsiveness", label: "Dev Responsiveness & RAM" },
+          { id: "tweaks", label: "Safe Tweaks (48)" },
         ]}
         value={activeTab}
         onChange={setActiveTab}
@@ -552,8 +568,12 @@ export const OptimizationPage: React.FC = () => {
             </div>
           </Card>
         </>
-      ) : (
+      ) : activeTab === "virtualization" ? (
         <VirtualizationView refreshToken={virtRefreshToken} />
+      ) : activeTab === "responsiveness" ? (
+        <ResponsivenessView refreshToken={respRefreshToken} />
+      ) : (
+        <SystemTweaksView refreshToken={tweaksRefreshToken} />
       )}
     </Page>
   );
