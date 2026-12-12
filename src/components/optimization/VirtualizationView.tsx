@@ -85,6 +85,8 @@ export const VirtualizationView: React.FC<{
   const [overview, setOverview] = useState<VirtualizationOverview | null>(null);
   const [loading, setLoading] = useState(false);
   const [compactingDistro, setCompactingDistro] = useState<string | null>(null);
+  const [movingDistro, setMovingDistro] = useState<string | null>(null);
+  const [moveModal, setMoveModal] = useState<{ distro: WslDistribution; destDir: string } | null>(null);
   // Compaction runs `wsl --shutdown`, so it waits for the user to confirm what stops.
   const [confirmCompact, setConfirmCompact] = useState<{
     distro: WslDistribution;
@@ -161,6 +163,26 @@ export const VirtualizationView: React.FC<{
     }
   };
 
+  const handleMoveWsl = async () => {
+    if (!moveModal) return;
+    const { distro, destDir } = moveModal;
+    setMoveModal(null);
+    setMovingDistro(distro.name);
+    try {
+      const res = await invoke<{ new_path: string; message: string }>("move_wsl_distribution", {
+        distroName: distro.name,
+        destDir,
+        confirmShutdown: true,
+      });
+      toast.success("WSL2 moved", `${distro.name} → ${res.new_path}`);
+      await loadOverview();
+    } catch (err) {
+      toast.error("WSL2 move failed", String(err));
+    } finally {
+      setMovingDistro(null);
+    }
+  };
+
   const handleDockerPrune = async (pruneType: string) => {
     setPruningType(pruneType);
     try {
@@ -215,6 +237,7 @@ export const VirtualizationView: React.FC<{
 
 
   useEscapeKey(confirmCompact !== null, () => setConfirmCompact(null));
+  useEscapeKey(moveModal !== null, () => setMoveModal(null));
   return (
     <div className="space-y-5 select-none">
       {/* Stat row */}
@@ -350,8 +373,20 @@ export const VirtualizationView: React.FC<{
                     </div>
                     <WinUIButton
                       variant="standard"
+                      onClick={() =>
+                        setMoveModal({
+                          distro,
+                          destDir: `D:\\WSL\\${distro.name}`,
+                        })
+                      }
+                      disabled={Boolean(compactingDistro) || Boolean(movingDistro)}
+                    >
+                      {movingDistro === distro.name ? "Moving..." : "Move Drive"}
+                    </WinUIButton>
+                    <WinUIButton
+                      variant="standard"
                       onClick={() => requestCompactWsl(distro)}
-                      disabled={isCompacting || Boolean(compactingDistro)}
+                      disabled={isCompacting || Boolean(compactingDistro) || Boolean(movingDistro)}
                       icon={
                         isCompacting ? (
                           <ArrowClockwise20Regular className="w-4 h-4 animate-spin" />
@@ -596,6 +631,39 @@ export const VirtualizationView: React.FC<{
               </WinUIButton>
               <WinUIButton variant="primary" onClick={() => handleCompactWsl(confirmCompact.distro)}>
                 {t.virtualization.compactConfirmAction}
+              </WinUIButton>
+            </div>
+          </Card>
+        </div>
+      )}
+      {moveModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fadeIn">
+          <Card className="max-w-lg w-full p-5 space-y-4 shadow-2xl">
+            <div className="space-y-1">
+              <h3 className="text-base font-semibold text-[var(--text-primary)]">
+                Move WSL2 ({moveModal.distro.name}) to another drive
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Runs wsl --shutdown followed by official wsl --manage --move. Specify an absolute destination folder on a secondary drive.
+              </p>
+            </div>
+            <input
+              type="text"
+              value={moveModal.destDir}
+              onChange={(e) => setMoveModal({ ...moveModal, destDir: e.target.value })}
+              className="w-full px-3 py-2 rounded-md border border-[var(--border-card)] bg-[var(--bg-input)] text-sm font-code text-[var(--text-primary)]"
+              placeholder="D:\WSL\Ubuntu"
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <WinUIButton variant="standard" onClick={() => setMoveModal(null)}>
+                {t.common.cancel}
+              </WinUIButton>
+              <WinUIButton
+                variant="primary"
+                disabled={!moveModal.destDir.trim()}
+                onClick={handleMoveWsl}
+              >
+                Shutdown WSL &amp; Move
               </WinUIButton>
             </div>
           </Card>

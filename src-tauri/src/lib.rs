@@ -2385,6 +2385,148 @@ async fn clean_conda_cache() -> Result<u64, String> {
     .map_err(ipc_error)?
 }
 
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn move_wsl_distribution(
+    distro_name: Option<String>,
+    distroName: Option<String>,
+    dest_dir: Option<String>,
+    destDir: Option<String>,
+    confirm_shutdown: Option<bool>,
+    confirmShutdown: Option<bool>,
+) -> Result<freemydisk_core::virtualization::wsl::WslMoveResult, String> {
+    let name = distro_name.or(distroName).unwrap_or_default();
+    let dest = dest_dir.or(destDir).unwrap_or_default();
+    if !confirm_shutdown.or(confirmShutdown).unwrap_or(false) {
+        return Err(
+            "Moving WSL shuts down all distributions. Confirm the shutdown before moving."
+                .to_string(),
+        );
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::virtualization::WslManager::move_distribution(name.trim(), dest.trim())
+            .map_err(ipc_error)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
+async fn scan_relocatable_caches() -> freemydisk_core::optimization::CacheRelocationOverview {
+    tauri::async_runtime::spawn_blocking(freemydisk_core::optimization::scan_relocatable_caches)
+        .await
+        .unwrap_or(freemydisk_core::optimization::CacheRelocationOverview {
+            caches: Vec::new(),
+            target_drives: Vec::new(),
+            total_on_system_drive_bytes: 0,
+        })
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn relocate_cache_to_drive(
+    source_path: Option<String>,
+    sourcePath: Option<String>,
+    target_drive: Option<String>,
+    targetDrive: Option<String>,
+) -> Result<freemydisk_core::optimization::RelocateResult, String> {
+    let src = source_path.or(sourcePath).unwrap_or_default();
+    let dst = target_drive.or(targetDrive).unwrap_or_default();
+    if src.trim().is_empty() || dst.trim().is_empty() {
+        return Err("Source path and target drive are required.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::optimization::relocate_cache_to_drive(
+            std::path::Path::new(src.trim()),
+            std::path::Path::new(dst.trim()),
+        )
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
+async fn scan_package_duplicates(
+    app: AppHandle,
+    ops: State<'_, OperationRegistry>,
+    roots: Vec<String>,
+) -> Result<freemydisk_core::storage::package_duplicates::PackageDuplicateReport, String> {
+    let operation = ops.begin("package_duplicates");
+    let cancel = operation.token();
+    let cancel_for_task = cancel.clone();
+
+    let _ = app.emit(
+        "scan-progress",
+        AppScanProgress {
+            scan_type: "package_duplicates".to_string(),
+            stage: "Scanning global caches and package duplicates...".to_string(),
+            percent: 2,
+            items_scanned: 0,
+            current_path: roots.first().cloned().unwrap_or_default(),
+            bytes_found: 0,
+            is_complete: false,
+        },
+    );
+
+    let app_emitter = app.clone();
+    let report = tauri::async_runtime::spawn_blocking(move || {
+        let paths: Vec<std::path::PathBuf> = roots
+            .into_iter()
+            .filter(|s| !s.trim().is_empty())
+            .map(std::path::PathBuf::from)
+            .collect();
+        freemydisk_core::storage::package_duplicates::scan_package_duplicates_with_progress(
+            &paths,
+            &cancel_for_task,
+            |prog| {
+                let _ = app_emitter.emit(
+                    "scan-progress",
+                    AppScanProgress {
+                        scan_type: "package_duplicates".to_string(),
+                        stage: prog.stage,
+                        percent: prog.percent,
+                        items_scanned: prog.items_scanned,
+                        current_path: prog.current_path.to_string_lossy().to_string(),
+                        bytes_found: prog.bytes_found,
+                        is_complete: false,
+                    },
+                );
+            },
+        )
+    })
+    .await
+    .unwrap_or_default();
+
+    let _ = app.emit(
+        "scan-progress",
+        AppScanProgress {
+            scan_type: "package_duplicates".to_string(),
+            stage: "Package duplicate scan complete".to_string(),
+            percent: 100,
+            items_scanned: (report.global_cache_groups.len() + report.project_package_groups.len())
+                as u64,
+            current_path: String::new(),
+            bytes_found: report
+                .total_global_wasted_bytes
+                .saturating_add(report.total_project_reclaimable_bytes),
+            is_complete: true,
+        },
+    );
+    trim_process_working_set();
+    Ok(report)
+}
+
+#[tauri::command]
+async fn clean_duplicate_package_paths(
+    paths: Vec<String>,
+) -> freemydisk_core::storage::package_duplicates::PackageCleanResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::storage::package_duplicates::clean_duplicate_package_paths(&paths)
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// Hides the window, cancels running scans and disposals, waits for them to stop
 /// at an item boundary, flushes the journal and exits.
 fn shut_down_gracefully(app: &AppHandle) {
@@ -2629,6 +2771,11 @@ pub fn run() {
             scan_conda_cache,
             clean_conda_cache,
             remediate_interrupted_session,
+            move_wsl_distribution,
+            scan_relocatable_caches,
+            relocate_cache_to_drive,
+            scan_package_duplicates,
+            clean_duplicate_package_paths,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FreeMyDisk application");

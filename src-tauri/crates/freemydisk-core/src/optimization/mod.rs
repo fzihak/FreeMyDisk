@@ -1,3 +1,10 @@
+pub mod cache_relocator;
+
+pub use cache_relocator::{
+    relocate_cache_to_drive, scan_relocatable_caches, CacheRelocationOverview, RelocatableCache,
+    RelocateResult, TargetDriveOption,
+};
+
 use freemydisk_platform::{get_platform, PlatformOptimization};
 use serde::{Deserialize, Serialize};
 

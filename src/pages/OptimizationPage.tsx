@@ -27,6 +27,7 @@ import {
   WeatherMoon20Regular,
 } from "@fluentui/react-icons";
 import { VirtualizationView } from "@/components/optimization/VirtualizationView";
+import { CacheRelocationView } from "@/components/optimization/CacheRelocationView";
 
 export interface ExplorerSettings {
   show_file_extensions: boolean;
@@ -77,7 +78,7 @@ export const OptimizationPage: React.FC = () => {
     text: string;
   } | null>(null);
   const [togglingExplorer, setTogglingExplorer] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"system" | "virtualization">("system");
+  const [activeTab, setActiveTab] = useState<"system" | "virtualization" | "relocation">("system");
   const [virtRefreshToken, setVirtRefreshToken] = useState(0);
 
   const formatBytes = (bytes: number): string => {
@@ -356,10 +357,11 @@ export const OptimizationPage: React.FC = () => {
         }
       />
 
-      <FilterTabs<"system" | "virtualization">
+      <FilterTabs<"system" | "virtualization" | "relocation">
         items={[
           { id: "system", label: t.virtualization.tabSystem },
           { id: "virtualization", label: t.virtualization.tabVirtualization },
+          { id: "relocation", label: "Move Caches (Junction)" },
         ]}
         value={activeTab}
         onChange={setActiveTab}
@@ -552,8 +554,10 @@ export const OptimizationPage: React.FC = () => {
             </div>
           </Card>
         </>
-      ) : (
+      ) : activeTab === "virtualization" ? (
         <VirtualizationView refreshToken={virtRefreshToken} />
+      ) : (
+        <CacheRelocationView refreshToken={virtRefreshToken} />
       )}
     </Page>
   );

@@ -33,6 +33,7 @@ import {
 } from "@/components/cleanup/FailedTrashDialog";
 import { selectedSavingsBytes } from "@/utils/duplicate-savings";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import { PackageDuplicatesView } from "@/components/storage/PackageDuplicatesView";
 
 interface StorageVolumeInfo {
   mount_point: string;
@@ -210,6 +211,7 @@ export const DuplicatesPage: React.FC = () => {
   const [hideHardlinks, setHideHardlinks] = useState<boolean>(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState<"files" | "folders">("files");
+  const [pageSection, setPageSection] = useState<"general" | "packages">("general");
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
   // Items the Recycle Bin refused, and whether they are files or folders.
   const [failedItems, setFailedItems] = useState<FailedTrashItem[]>([]);
@@ -555,38 +557,53 @@ export const DuplicatesPage: React.FC = () => {
         }
         description={t.duplicates.subtitle}
         actions={
-          <>
-            <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-              <span className="whitespace-nowrap">{t.duplicates.minSize}</span>
-              <select
-                value={minSizeKb}
+          pageSection === "general" ? (
+            <>
+              <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                <span className="whitespace-nowrap">{t.duplicates.minSize}</span>
+                <select
+                  value={minSizeKb}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setMinSizeKb(val);
+                    handleScan(selectedDrive, val);
+                  }}
+                  className="h-8 px-2 rounded-md bg-[var(--bg-input)] border border-[var(--border-card)] text-sm text-[var(--text-primary)] font-ibm-mono focus:outline-none focus:border-[var(--accent)] cursor-pointer disabled:opacity-50"
+                >
+                  <option value={1} className="bg-[var(--bg-card)] text-[var(--text-primary)]">≥ 1 KB</option>
+                  <option value={10} className="bg-[var(--bg-card)] text-[var(--text-primary)]">≥ 10 KB</option>
+                  <option value={1024} className="bg-[var(--bg-card)] text-[var(--text-primary)]">≥ 1 MB</option>
+                  <option value={10240} className="bg-[var(--bg-card)] text-[var(--text-primary)]">≥ 10 MB</option>
+                  <option value={102400} className="bg-[var(--bg-card)] text-[var(--text-primary)]">≥ 100 MB</option>
+                </select>
+              </label>
+              <WinUIButton
+                variant="primary"
+                onClick={() => handleScan()}
                 disabled={busy}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  setMinSizeKb(val);
-                  handleScan(selectedDrive, val);
-                }}
-                className="h-8 px-2 rounded-md bg-[var(--bg-input)] border border-[var(--border-card)] text-sm text-[var(--text-primary)] font-ibm-mono focus:outline-none focus:border-[var(--accent)] cursor-pointer disabled:opacity-50"
+                icon={<ArrowClockwise20Regular className={`w-4 h-4 ${scanning ? "animate-spin" : ""}`} />}
               >
-                <option value={1} className="bg-[var(--bg-card)] text-[var(--text-primary)]">≥ 1 KB</option>
-                <option value={10} className="bg-[var(--bg-card)] text-[var(--text-primary)]">≥ 10 KB</option>
-                <option value={1024} className="bg-[var(--bg-card)] text-[var(--text-primary)]">≥ 1 MB</option>
-                <option value={10240} className="bg-[var(--bg-card)] text-[var(--text-primary)]">≥ 10 MB</option>
-                <option value={102400} className="bg-[var(--bg-card)] text-[var(--text-primary)]">≥ 100 MB</option>
-              </select>
-            </label>
-            <WinUIButton
-              variant="primary"
-              onClick={() => handleScan()}
-              disabled={busy}
-              icon={<ArrowClockwise20Regular className={`w-4 h-4 ${scanning ? "animate-spin" : ""}`} />}
-            >
-              {scanning ? t.common.scanning : scanResult ? t.common.rescan : t.duplicates.scan}
-            </WinUIButton>
-          </>
+                {scanning ? t.common.scanning : scanResult ? t.common.rescan : t.duplicates.scan}
+              </WinUIButton>
+            </>
+          ) : undefined
         }
       />
 
+      <FilterTabs<"general" | "packages">
+        items={[
+          { id: "general", label: "Files & Folders" },
+          { id: "packages", label: "Packages & Caches (Cross-Drive)" },
+        ]}
+        value={pageSection}
+        onChange={setPageSection}
+      />
+
+      {pageSection === "packages" ? (
+        <PackageDuplicatesView volumes={volumes} />
+      ) : (
+        <>
       {/* Drive picker */}
       {volumes.length > 0 && (
         <Card className="space-y-3">
@@ -1076,6 +1093,8 @@ export const DuplicatesPage: React.FC = () => {
             else if (removed.size > 0) handleScan();
           }}
         />
+      )}
+        </>
       )}
     </Page>
   );

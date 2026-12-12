@@ -1,9 +1,19 @@
 use super::models::{CompactionResult, WslDistribution};
 use crate::shared::errors::CoreError;
+use serde::{Deserialize, Serialize};
 #[cfg(target_os = "windows")]
 use std::collections::HashMap;
-#[cfg(target_os = "windows")]
 use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WslMoveResult {
+    pub distro_name: String,
+    pub old_path: PathBuf,
+    pub new_path: PathBuf,
+    pub size_bytes: u64,
+    pub success: bool,
+    pub message: String,
+}
 
 pub struct WslManager;
 
@@ -278,5 +288,139 @@ impl WslManager {
             success,
             message,
         })
+    }
+
+    /// Relocates a WSL2 distribution to `dest_dir` via official `wsl --manage <name> --move <dest>`.
+    pub fn move_distribution(
+        distro_name: &str,
+        dest_dir: &str,
+    ) -> Result<WslMoveResult, CoreError> {
+        let clean_name = distro_name.trim();
+        let clean_dest = dest_dir.trim();
+        if clean_name.is_empty() {
+            return Err(CoreError::Virtualization(
+                "WSL distribution name cannot be empty".to_string(),
+            ));
+        }
+        if clean_dest.is_empty() {
+            return Err(CoreError::Virtualization(
+                "Destination directory cannot be empty".to_string(),
+            ));
+        }
+        let dest_path = PathBuf::from(clean_dest);
+        if !dest_path.is_absolute() {
+            return Err(CoreError::Virtualization(
+                "Destination directory must be an absolute path (e.g. D:\\WSL\\Ubuntu)".to_string(),
+            ));
+        }
+
+        #[cfg(not(target_os = "windows"))]
+        {
+            Err(CoreError::Virtualization(
+                "WSL relocation is only supported on Windows".to_string(),
+            ))
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+            let distros = Self::list_distributions_windows()?;
+            let target = distros
+                .into_iter()
+                .find(|d| d.name.eq_ignore_ascii_case(clean_name))
+                .ok_or_else(|| {
+                    CoreError::Virtualization(format!(
+                        "WSL distribution '{}' not found",
+                        clean_name
+                    ))
+                })?;
+
+            let old_path = target.vhdx_path.clone();
+            let size_bytes = target.vhdx_actual_bytes;
+
+            std::fs::create_dir_all(&dest_path).map_err(|e| {
+                CoreError::Virtualization(format!(
+                    "Failed to create destination folder {}: {}",
+                    dest_path.display(),
+                    e
+                ))
+            })?;
+
+            // Shut down WSL cleanly before moving.
+            let _ = std::process::Command::new("wsl.exe")
+                .args(["--terminate", clean_name])
+                .creation_flags(CREATE_NO_WINDOW)
+                .status();
+            let _ = std::process::Command::new("wsl.exe")
+                .args(["--shutdown"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .status();
+            std::thread::sleep(std::time::Duration::from_millis(800));
+
+            let output = std::process::Command::new("wsl.exe")
+                .args(["--manage", clean_name, "--move", clean_dest])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| {
+                    CoreError::Virtualization(format!("Failed to invoke wsl.exe --move: {}", e))
+                })?;
+
+            let decode = |b: &[u8]| -> String {
+                if b.len() >= 2 && (b[1] == 0 || (b[0] == 0xFF && b[1] == 0xFE)) {
+                    let u16s: Vec<u16> = b
+                        .chunks_exact(2)
+                        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                        .collect();
+                    String::from_utf16_lossy(&u16s).trim().to_string()
+                } else {
+                    String::from_utf8_lossy(b).trim().to_string()
+                }
+            };
+
+            let stdout = decode(&output.stdout);
+            let stderr = decode(&output.stderr);
+            if !output.status.success() {
+                return Err(CoreError::Virtualization(format!(
+                    "wsl --manage {} --move failed: {} {}",
+                    clean_name, stdout, stderr
+                )));
+            }
+
+            let updated_path = Self::list_distributions_windows()
+                .ok()
+                .and_then(|list| {
+                    list.into_iter()
+                        .find(|d| d.name.eq_ignore_ascii_case(clean_name))
+                        .map(|d| d.vhdx_path)
+                })
+                .unwrap_or_else(|| dest_path.join("ext4.vhdx"));
+
+            Ok(WslMoveResult {
+                distro_name: clean_name.to_string(),
+                old_path,
+                new_path: updated_path.clone(),
+                size_bytes,
+                success: true,
+                message: format!(
+                    "Moved WSL distribution '{}' to {}.",
+                    clean_name,
+                    updated_path.display()
+                ),
+            })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn move_distribution_rejects_empty_and_relative_paths() {
+        assert!(WslManager::move_distribution("", r"D:\WSL\Ubuntu").is_err());
+        assert!(WslManager::move_distribution("Ubuntu", "").is_err());
+        assert!(WslManager::move_distribution("Ubuntu", r"relative\path").is_err());
     }
 }
