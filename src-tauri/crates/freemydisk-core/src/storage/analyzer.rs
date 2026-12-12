@@ -36,6 +36,31 @@ impl StorageAnalyzer {
         platform: &dyn PlatformFilesystem,
         cancel: &CancellationToken,
     ) -> Result<StorageTreeNode, CoreError> {
+        // Fast path on Windows: for an NTFS volume root when running elevated,
+        // `FSCTL_QUERY_FILE_LAYOUT` reads the entire volume layout in a few seconds.
+        // Non-NTFS volumes (e.g. ReFS), subfolders, or non-elevated runs return `Ok(None)`
+        // and fall through cleanly to standard directory traversal.
+        #[cfg(target_os = "windows")]
+        {
+            use freemydisk_platform::windows::file_layout::try_scan_ntfs_volume_layout;
+            match try_scan_ntfs_volume_layout(
+                root,
+                max_depth,
+                &|| cancel.is_cancelled(),
+                &|_, _| {},
+            ) {
+                Ok(Some(layout)) => {
+                    return Ok(build_tree_from_ntfs_layout(
+                        &layout,
+                        layout.root_id,
+                        max_depth,
+                    ));
+                }
+                Err(e) if e == "cancelled" => return Err(CoreError::Cancelled),
+                Ok(None) | Err(_) => {}
+            }
+        }
+
         let mut seen_identities = HashSet::new();
         Self::scan_recursive(root, 0, max_depth, platform, &mut seen_identities, cancel)
     }
@@ -373,6 +398,96 @@ impl StorageAnalyzer {
         for child in &node.children {
             Self::collect_csv_rows(child, rows);
         }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn build_tree_from_ntfs_layout(
+    layout: &freemydisk_platform::windows::file_layout::NtfsVolumeLayout,
+    dir_id: u64,
+    max_depth: usize,
+) -> StorageTreeNode {
+    let Some(dir) = layout.directories.get(&dir_id) else {
+        return StorageTreeNode {
+            path: PathBuf::new(),
+            name: String::new(),
+            size_bytes: 0,
+            file_count: 0,
+            dir_count: 0,
+            is_dir: true,
+            is_system_protected: false,
+            children: Vec::new(),
+        };
+    };
+
+    let mut children = Vec::new();
+    if dir.depth < max_depth && !dir.is_link {
+        if let Some(sub_ids) = layout.children_by_parent.get(&dir_id) {
+            for &sub_id in sub_ids {
+                children.push(build_tree_from_ntfs_layout(layout, sub_id, max_depth));
+            }
+        }
+        if let Some(files) = layout.direct_files.get(&dir_id) {
+            for f in files {
+                let fpath = dir.path.join(&f.name);
+                let is_prot = ProtectedPathRegistry::is_protected_lexical(&fpath);
+                children.push(StorageTreeNode {
+                    path: fpath,
+                    name: f.name.clone(),
+                    size_bytes: f.allocated_bytes,
+                    file_count: 1,
+                    dir_count: 0,
+                    is_dir: false,
+                    is_system_protected: is_prot,
+                    children: Vec::new(),
+                });
+            }
+        }
+    }
+
+    children.sort_by_key(|n| std::cmp::Reverse(n.size_bytes));
+    const MAX_CHILDREN_PER_NODE: usize = 150;
+    if children.len() > MAX_CHILDREN_PER_NODE {
+        let mut truncated = Vec::with_capacity(MAX_CHILDREN_PER_NODE + 1);
+        let mut other_size = 0u64;
+        let mut other_files = 0u64;
+        let mut other_dirs = 0u64;
+        for (i, child) in children.into_iter().enumerate() {
+            if i < MAX_CHILDREN_PER_NODE {
+                truncated.push(child);
+            } else {
+                other_size = other_size.saturating_add(child.size_bytes);
+                other_files = other_files.saturating_add(child.file_count);
+                other_dirs = other_dirs.saturating_add(child.dir_count);
+                if child.is_dir {
+                    other_dirs = other_dirs.saturating_add(1);
+                }
+            }
+        }
+        if other_size > 0 || other_files > 0 || other_dirs > 0 {
+            truncated.push(StorageTreeNode {
+                path: dir.path.join("[Other items]"),
+                name: format!("[Other {} items]", other_files + other_dirs),
+                size_bytes: other_size,
+                file_count: other_files,
+                dir_count: other_dirs,
+                is_dir: false,
+                is_system_protected: false,
+                children: Vec::new(),
+            });
+        }
+        children = truncated;
+    }
+
+    StorageTreeNode {
+        path: dir.path.clone(),
+        name: dir.name.clone(),
+        size_bytes: dir.allocated_bytes,
+        file_count: dir.file_count,
+        dir_count: dir.dir_count,
+        is_dir: true,
+        is_system_protected: ProtectedPathRegistry::is_protected_lexical(&dir.path),
+        children,
     }
 }
 
