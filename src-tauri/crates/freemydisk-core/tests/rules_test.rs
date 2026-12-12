@@ -8,8 +8,8 @@ use tempfile::tempdir;
 fn test_builtin_rules_load_and_validate() {
     let engine = RuleEngine::new();
     assert!(
-        engine.rules().len() >= 120,
-        "Expected at least 120 built-in rules, found {}",
+        engine.rules().len() >= 119,
+        "Expected at least 119 built-in rules, found {}",
         engine.rules().len()
     );
 
@@ -568,4 +568,34 @@ fn custom_rules_cannot_reuse_a_builtin_id() {
         .collect();
     assert_eq!(temp_rules.len(), 1);
     assert!(!format!("{:?}", temp_rules[0].targets).contains("Documents"));
+}
+
+#[test]
+fn test_no_duplicate_builtin_target_paths() {
+    use std::collections::HashMap;
+
+    let engine = RuleEngine::new();
+    let mut owners: HashMap<String, String> = HashMap::new();
+    let mut duplicates = Vec::new();
+
+    for rule in engine.rules() {
+        for target in &rule.targets.paths {
+            let norm = target
+                .path
+                .replace('\\', "/")
+                .trim_end_matches('/')
+                .to_ascii_lowercase();
+            if let Some(prev_rule) = owners.insert(norm.clone(), rule.rule.id.clone()) {
+                if prev_rule != rule.rule.id {
+                    duplicates.push(format!("{} -> {} and {}", norm, prev_rule, rule.rule.id));
+                }
+            }
+        }
+    }
+
+    assert!(
+        duplicates.is_empty(),
+        "Built-in cleanup rules contain overlapping target paths:\n{}",
+        duplicates.join("\n")
+    );
 }
