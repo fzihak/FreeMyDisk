@@ -2385,6 +2385,107 @@ async fn clean_conda_cache() -> Result<u64, String> {
     .map_err(ipc_error)?
 }
 
+#[tauri::command]
+async fn get_boot_optimizer_overview_cmd() -> freemydisk_core::startup::BootOptimizerOverview {
+    tauri::async_runtime::spawn_blocking(freemydisk_core::startup::get_boot_optimizer_overview)
+        .await
+        .unwrap_or(freemydisk_core::startup::BootOptimizerOverview {
+            is_admin: false,
+            event_log_status: "Background task failed".into(),
+            recent_boots: Vec::new(),
+            slow_culprits: Vec::new(),
+            broken_entries: Vec::new(),
+            store_tasks: Vec::new(),
+            third_party_tasks: Vec::new(),
+            delayable_services: Vec::new(),
+            changes: Vec::new(),
+        })
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn delay_startup_item_cmd(
+    item_id: Option<String>,
+    itemId: Option<String>,
+    delay_secs: Option<u32>,
+    delaySecs: Option<u32>,
+) -> Result<String, String> {
+    let id = item_id
+        .or(itemId)
+        .ok_or_else(|| "Missing startup item id".to_string())?;
+    let secs = delay_secs.or(delaySecs).unwrap_or(60);
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::startup::delay_startup_item(&id, secs)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn toggle_store_startup_task_cmd(
+    registry_path: Option<String>,
+    registryPath: Option<String>,
+    enable: bool,
+) -> Result<(), String> {
+    let path = registry_path
+        .or(registryPath)
+        .ok_or_else(|| "Missing Store task registry path".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::startup::toggle_store_startup_task(&path, enable)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn toggle_third_party_sched_task_cmd(
+    task_path: Option<String>,
+    taskPath: Option<String>,
+    enable: bool,
+) -> Result<(), String> {
+    let path = task_path
+        .or(taskPath)
+        .ok_or_else(|| "Missing scheduled task path".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::startup::toggle_third_party_sched_task(&path, enable)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn set_service_delayed_mode_cmd(
+    service_name: Option<String>,
+    serviceName: Option<String>,
+    delayed: bool,
+) -> Result<(), String> {
+    let name = service_name
+        .or(serviceName)
+        .ok_or_else(|| "Missing service name".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::startup::set_service_delayed_mode(&name, delayed)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn undo_boot_change_cmd(
+    change_id: Option<String>,
+    changeId: Option<String>,
+) -> Result<String, String> {
+    let id = change_id
+        .or(changeId)
+        .ok_or_else(|| "Missing boot change id".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || freemydisk_core::startup::undo_boot_change(&id))
+        .await
+        .map_err(ipc_error)?
+}
+
 /// Hides the window, cancels running scans and disposals, waits for them to stop
 /// at an item boundary, flushes the journal and exits.
 fn shut_down_gracefully(app: &AppHandle) {
@@ -2629,6 +2730,12 @@ pub fn run() {
             scan_conda_cache,
             clean_conda_cache,
             remediate_interrupted_session,
+            get_boot_optimizer_overview_cmd,
+            delay_startup_item_cmd,
+            toggle_store_startup_task_cmd,
+            toggle_third_party_sched_task_cmd,
+            set_service_delayed_mode_cmd,
+            undo_boot_change_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FreeMyDisk application");

@@ -17,8 +17,10 @@ import {
   CheckmarkCircle20Regular,
   Gauge20Regular,
   Search20Regular,
+  Clock20Regular,
 } from "@fluentui/react-icons";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import { BootOptimizerView } from "@/components/startup/BootOptimizerView";
 
 export interface StartupItem {
   id: string;
@@ -49,6 +51,9 @@ export const StartupPage: React.FC = () => {
   const [itemToDelete, setItemToDelete] = useState<StartupItem | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
+  const [activeTab, setActiveTab] = useState<"apps" | "boot">("apps");
+  const [bootRefreshToken, setBootRefreshToken] = useState(0);
+  const [delayingId, setDelayingId] = useState<string | null>(null);
 
   const loadStartupItems = async () => {
     setLoading(true);
@@ -135,6 +140,22 @@ export const StartupPage: React.FC = () => {
     }
   };
 
+  const handleDelay = async (item: StartupItem) => {
+    setDelayingId(item.id);
+    setErrorBanner(null);
+    try {
+      const msg = await invoke<string>("delay_startup_item_cmd", { itemId: item.id, delaySecs: 60 });
+      setActionSuccess(msg);
+      setTimeout(() => setActionSuccess(null), 5000);
+      await loadStartupItems();
+      setBootRefreshToken((n) => n + 1);
+    } catch (e) {
+      setErrorBanner(String(e));
+    } finally {
+      setDelayingId(null);
+    }
+  };
+
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       const q = searchQuery.toLowerCase();
@@ -176,14 +197,28 @@ export const StartupPage: React.FC = () => {
         actions={
           <WinUIButton
             variant="standard"
-            onClick={loadStartupItems}
-            disabled={loading}
-            icon={<ArrowClockwise20Regular className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />}
+            onClick={activeTab === "apps" ? loadStartupItems : () => setBootRefreshToken((n) => n + 1)}
+            disabled={activeTab === "apps" && loading}
+            icon={<ArrowClockwise20Regular className={`w-4 h-4 ${activeTab === "apps" && loading ? "animate-spin" : ""}`} />}
           >
-            {loading ? t.common.scanning : t.common.refresh}
+            {activeTab === "apps" && loading ? t.common.scanning : t.common.refresh}
           </WinUIButton>
         }
       />
+
+      <FilterTabs<"apps" | "boot">
+        items={[
+          { id: "apps", label: t.startup.title, count: items.length || undefined },
+          { id: "boot", label: "Boot Speed-Up" },
+        ]}
+        value={activeTab}
+        onChange={setActiveTab}
+      />
+
+      {activeTab === "boot" ? (
+        <BootOptimizerView refreshToken={bootRefreshToken} onStartupChanged={loadStartupItems} />
+      ) : (
+        <>
 
       {/* Notices */}
       {actionSuccess && (
@@ -335,6 +370,20 @@ export const StartupPage: React.FC = () => {
                     />
                   </span>
 
+                  {!item.is_critical && item.enabled && !item.id.startsWith("hklm:") && (
+                    <span title="Delay launch by 60 seconds after logon">
+                      <WinUIButton
+                        variant="subtle"
+                        size="sm"
+                        disabled={delayingId !== null}
+                        onClick={() => handleDelay(item)}
+                        icon={<Clock20Regular className="w-4 h-4 text-[var(--text-secondary)]" />}
+                      >
+                        Delay 60s
+                      </WinUIButton>
+                    </span>
+                  )}
+
                   {!item.is_critical ? (
                     <span title={t.startup.deleteItem}>
                       <WinUIButton
@@ -360,6 +409,8 @@ export const StartupPage: React.FC = () => {
           title={t.startup.noItemsFound}
           description={t.startup.noItemsDesc}
         />
+      )}
+        </>
       )}
 
       {/* Delete confirmation */}

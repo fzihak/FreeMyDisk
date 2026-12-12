@@ -1,3 +1,12 @@
+pub mod boot_optimizer;
+
+pub use boot_optimizer::{
+    delay_startup_item, get_boot_optimizer_overview, set_service_delayed_mode,
+    toggle_store_startup_task, toggle_third_party_sched_task, undo_boot_change, BootChangeRecord,
+    BootOptimizerOverview, BootTimingRecord, BrokenStartupEntry, DelayableService, SlowBootCulprit,
+    StoreStartupTask, ThirdPartySchedTask,
+};
+
 use freemydisk_platform::{get_platform, PlatformStartup, RawStartupEntry};
 use serde::{Deserialize, Serialize};
 
