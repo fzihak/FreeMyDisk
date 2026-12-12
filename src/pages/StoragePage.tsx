@@ -163,7 +163,13 @@ const HeavyFolderItem: React.FC<{
   );
 };
 
-export const StoragePage: React.FC = () => {
+export interface StoragePageProps {
+  initialPath?: string;
+  autoScan?: boolean;
+  navNonce?: number;
+}
+
+export const StoragePage: React.FC<StoragePageProps> = ({ initialPath, autoScan, navNonce }) => {
   const { t } = useI18nStore();
   const [volumes, setVolumes] = useState<StorageVolumeInfo[]>([]);
   const [selectedVolume, setSelectedVolume] = useState<string>("");
@@ -200,8 +206,13 @@ export const StoragePage: React.FC = () => {
         const vols = await invoke<StorageVolumeInfo[]>("get_storage_volumes");
         setVolumes(vols);
         if (vols.length > 0) {
-          setSelectedVolume(vols[0].mount_point);
-          setCurrentPath(vols[0].mount_point);
+          const drivePrefix = initialPath?.slice(0, 2).toUpperCase();
+          const matched = drivePrefix
+            ? vols.find((v) => v.mount_point.slice(0, 2).toUpperCase() === drivePrefix)
+            : undefined;
+          const targetVol = matched ? matched.mount_point : vols[0].mount_point;
+          setSelectedVolume(targetVol);
+          setCurrentPath(initialPath || targetVol);
         }
       } catch (e) {
         console.error("Failed to load storage volumes:", e);
@@ -241,6 +252,22 @@ export const StoragePage: React.FC = () => {
       setScanning(false);
     }
   };
+
+  useEffect(() => {
+    if (initialPath && autoScan) {
+      const drivePrefix = initialPath.slice(0, 2).toUpperCase();
+      const matched = volumes.find(
+        (v) => v.mount_point.slice(0, 2).toUpperCase() === drivePrefix
+      );
+      if (matched) {
+        setSelectedVolume(matched.mount_point);
+      }
+      setCurrentPath(initialPath);
+      setActiveTab("treemap");
+      void handleScan(initialPath);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPath, autoScan, navNonce]);
 
   const handleCancelScan = async () => {
     try {
