@@ -1,4 +1,4 @@
-use super::crawler::ProjectCrawler;
+use super::crawler::{ProjectCrawlProgress, ProjectCrawler};
 use super::models::ProjectArtifactScanResult;
 use crate::shared::errors::CoreError;
 use crate::shared::progress::CancellationToken;
@@ -13,6 +13,18 @@ impl ProjectArtifactScanner {
         min_artifact_size: Option<u64>,
         cancel: &CancellationToken,
     ) -> Result<ProjectArtifactScanResult, CoreError> {
+        Self::scan_with_progress(roots, min_artifact_size, cancel, |_| {})
+    }
+
+    pub fn scan_with_progress<F>(
+        roots: &[PathBuf],
+        min_artifact_size: Option<u64>,
+        cancel: &CancellationToken,
+        on_progress: F,
+    ) -> Result<ProjectArtifactScanResult, CoreError>
+    where
+        F: FnMut(ProjectCrawlProgress),
+    {
         let start = Instant::now();
         let min_size = min_artifact_size.unwrap_or(1024 * 1024); // Default 1 MB threshold
 
@@ -22,7 +34,8 @@ impl ProjectArtifactScanner {
             roots.to_vec()
         };
 
-        let mut projects = ProjectCrawler::crawl(&effective_roots, min_size, cancel)?;
+        let mut projects =
+            ProjectCrawler::crawl_with_progress(&effective_roots, min_size, cancel, on_progress)?;
 
         // Sort projects by total reclaimable size descending
         projects.sort_by_key(|p| std::cmp::Reverse(p.total_reclaimable_bytes));
@@ -65,10 +78,23 @@ impl ProjectArtifactScanner {
             }
         }
 
-        // On Windows, also include secondary drives (D:\, E:\, etc.)
+        // On Windows, include local fixed secondary drives (D:\, E:\, etc.)
+        // without blocking on removable, optical, or disconnected network drives.
         for letter in b'D'..=b'Z' {
             let drive_path = format!("{}:\\", letter as char);
             let pb = PathBuf::from(&drive_path);
+            #[cfg(target_os = "windows")]
+            {
+                let wide: Vec<u16> = drive_path.encode_utf16().chain(Some(0)).collect();
+                // SAFETY: `wide` is a NUL-terminated UTF-16 drive root string.
+                let kind = unsafe {
+                    windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(wide.as_ptr())
+                };
+                if kind == 3 && pb.exists() {
+                    roots.push(pb);
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
             if pb.exists() {
                 roots.push(pb);
             }

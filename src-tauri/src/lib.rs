@@ -1493,24 +1493,65 @@ async fn scan_project_artifacts(
     let cancel = operation.token();
     let cancel_for_task = cancel.clone();
 
+    let initial_path = target_roots
+        .first()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+
     let _ = app.emit(
         "scan-progress",
         AppScanProgress {
             scan_type: "projects".to_string(),
             stage: "Scanning developer artifacts (node_modules, target, build)...".to_string(),
-            percent: 25,
+            percent: 2,
             items_scanned: 0,
-            current_path: String::new(),
+            current_path: initial_path,
             bytes_found: 0,
             is_complete: false,
         },
     );
 
+    let app_emitter = app.clone();
     let res = tauri::async_runtime::spawn_blocking(move || {
-        freemydisk_core::cleanup::project_artifacts::ProjectArtifactScanner::scan(
+        let mut last_pct: u8 = 2;
+        freemydisk_core::cleanup::project_artifacts::ProjectArtifactScanner::scan_with_progress(
             &target_roots,
             effective_min,
             &cancel_for_task,
+            |prog| {
+                let pct_by_units = prog
+                    .completed_units
+                    .saturating_mul(94)
+                    .checked_div(prog.total_units)
+                    .unwrap_or(0) as u8;
+                let activity = prog.dirs_scanned.saturating_add(prog.items_scanned / 25);
+                let pct_by_activity = (3 + activity
+                    .saturating_mul(92)
+                    .checked_div(activity.saturating_add(80_000))
+                    .unwrap_or(0)) as u8;
+                let raw_pct = if prog.total_units > 1 {
+                    pct_by_units.max(pct_by_activity.min(pct_by_units.saturating_add(8)))
+                } else {
+                    pct_by_activity
+                };
+                let pct = raw_pct.max(last_pct).clamp(3, 98);
+                last_pct = pct;
+                let _ = app_emitter.emit(
+                    "scan-progress",
+                    AppScanProgress {
+                        scan_type: "projects".to_string(),
+                        stage: format!(
+                            "Found {} projects ({} folders scanned)",
+                            prog.projects_found, prog.dirs_scanned
+                        ),
+                        percent: pct,
+                        items_scanned: prog.dirs_scanned.saturating_add(prog.items_scanned),
+                        current_path: prog.current_path.to_string_lossy().to_string(),
+                        bytes_found: prog.bytes_found,
+                        is_complete: false,
+                    },
+                );
+            },
         )
         .map_err(ipc_error)
     })

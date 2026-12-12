@@ -174,6 +174,11 @@ impl ProjectDetector {
     }
 
     /// Checks if a directory matches any project rule based on its entry names.
+    ///
+    /// Flat markers (99% of rules) are matched strictly in memory against the
+    /// already-enumerated `files`/`subdirs` slices with zero extra filesystem
+    /// syscalls. Nested markers (such as Unity's `ProjectSettings/ProjectVersion.txt`)
+    /// only touch disk when their leading subdirectory exists in `subdirs`.
     pub fn detect_project<'a>(
         dir: &Path,
         files: &[String],
@@ -183,30 +188,79 @@ impl ProjectDetector {
         for rule in rules {
             for det in &rule.detection {
                 if let Some(ref f) = det.marker_file {
-                    if files.iter().any(|entry| entry.eq_ignore_ascii_case(f))
-                        || dir.join(f).is_file()
-                    {
+                    if let Some((first_seg, _)) = f.split_once(['/', '\\']) {
+                        if subdirs.iter().any(|s| s.eq_ignore_ascii_case(first_seg))
+                            && dir.join(f).is_file()
+                        {
+                            return Some(rule);
+                        }
+                    } else if files.iter().any(|entry| entry.eq_ignore_ascii_case(f)) {
                         return Some(rule);
                     }
                 }
                 if let Some(ref d) = det.marker_dir {
-                    if subdirs.iter().any(|entry| entry.eq_ignore_ascii_case(d))
-                        || dir.join(d).is_dir()
-                    {
+                    if let Some((first_seg, _)) = d.split_once(['/', '\\']) {
+                        if subdirs.iter().any(|s| s.eq_ignore_ascii_case(first_seg))
+                            && dir.join(d).is_dir()
+                        {
+                            return Some(rule);
+                        }
+                    } else if subdirs.iter().any(|entry| entry.eq_ignore_ascii_case(d)) {
                         return Some(rule);
                     }
                 }
                 if let Some(ref ext) = det.marker_extension {
-                    let dot_ext = format!(".{}", ext.trim_start_matches('.'));
-                    if files
-                        .iter()
-                        .any(|entry| entry.to_ascii_lowercase().ends_with(&dot_ext))
-                    {
+                    let ext_no_dot = ext.trim_start_matches('.');
+                    if files.iter().any(|entry| {
+                        entry
+                            .rsplit_once('.')
+                            .is_some_and(|(_, e)| e.eq_ignore_ascii_case(ext_no_dot))
+                    }) {
                         return Some(rule);
                     }
                 }
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_flat_and_extension_markers_without_disk_io() {
+        let missing = Path::new(r"Z:\nonexistent-virtual-dir");
+        let rust = ProjectDetector::detect_project(missing, &["Cargo.toml".to_string()], &[]);
+        assert_eq!(rust.map(|r| r.project.id.as_str()), Some("project_rust"));
+
+        let dotnet = ProjectDetector::detect_project(missing, &["MyApp.CSPROJ".to_string()], &[]);
+        assert_eq!(
+            dotnet.map(|r| r.project.id.as_str()),
+            Some("project_dotnet")
+        );
+
+        let none = ProjectDetector::detect_project(
+            missing,
+            &["readme.txt".to_string()],
+            &["src".to_string()],
+        );
+        assert!(none.is_none());
+    }
+
+    #[test]
+    fn detects_nested_unity_marker_only_when_parent_subdir_present() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ps = tmp.path().join("ProjectSettings");
+        std::fs::create_dir_all(&ps).unwrap();
+        std::fs::write(ps.join("ProjectVersion.txt"), "m_EditorVersion: 2023.2\n").unwrap();
+
+        let matched =
+            ProjectDetector::detect_project(tmp.path(), &[], &["ProjectSettings".to_string()]);
+        assert_eq!(
+            matched.map(|r| r.project.id.as_str()),
+            Some("project_unity")
+        );
     }
 }
