@@ -9,6 +9,7 @@ import { ja } from "./locales/ja";
 import { ko } from "./locales/ko";
 import { de } from "./locales/de";
 import { bn } from "./locales/bn";
+import { ru } from "./locales/ru";
 
 const translations: Record<SupportedLocale, TranslationSchema> = {
   en,
@@ -20,6 +21,7 @@ const translations: Record<SupportedLocale, TranslationSchema> = {
   ko,
   de,
   bn,
+  ru,
 };
 
 interface I18nState {

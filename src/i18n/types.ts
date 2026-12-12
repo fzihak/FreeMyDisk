@@ -1,4 +1,14 @@
-export type SupportedLocale = "en" | "zh-CN" | "es" | "fr" | "pt-BR" | "ja" | "ko" | "de" | "bn";
+export type SupportedLocale =
+  | "en"
+  | "zh-CN"
+  | "es"
+  | "fr"
+  | "pt-BR"
+  | "ja"
+  | "ko"
+  | "de"
+  | "bn"
+  | "ru";
 
 export interface LanguageMeta {
   code: SupportedLocale;
@@ -17,6 +27,7 @@ export const SUPPORTED_LANGUAGES: LanguageMeta[] = [
   { code: "ko", name: "Korean", nativeName: "한국어", flag: "🇰🇷" },
   { code: "de", name: "German", nativeName: "Deutsch", flag: "🇩🇪" },
   { code: "bn", name: "Bengali", nativeName: "বাংলা", flag: "🇧🇩" },
+  { code: "ru", name: "Russian", nativeName: "Русский", flag: "🇷🇺" },
 ];
 
 export interface TranslationSchema {
