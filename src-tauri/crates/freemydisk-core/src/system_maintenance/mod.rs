@@ -1,6 +1,11 @@
+pub mod drivers;
 pub mod elevation_client;
 pub mod rescue;
 pub mod response_pipe;
+pub use drivers::{
+    prune_superseded_drivers, scan_superseded_drivers, DriverGroup, DriverPackage,
+    DriverPruneResult, DriverScanReport,
+};
 pub use elevation_client::{ElevatedClient, ElevatedRequest, ElevatedResponse};
 pub use rescue::{EmergencyRescueReport, RescueContext, RescueProgress};
 
@@ -80,6 +85,38 @@ impl MaintenanceService {
                 recommended: true,
             },
             MaintenanceTask {
+                id: "winsxs_cleanup".to_string(),
+                title: "WinSxS Component Store Cleanup (COM / DISM)".to_string(),
+                description: "Uses Windows Disk Cleanup COM Update Cleanup and DISM /StartComponentCleanup to safely remove superseded update files inside C:\\Windows\\WinSxS.".to_string(),
+                kind: MaintenanceTaskKind::WinSxSCleanup,
+                risk_level: "Moderate".to_string(),
+                recommended: false,
+            },
+            MaintenanceTask {
+                id: "windows_old_cleanup".to_string(),
+                title: "Previous Windows Installation Cleanup (Windows.old)".to_string(),
+                description: "Uses Windows' official Previous Installations COM handler to safely remove C:\\Windows.old after an OS upgrade.".to_string(),
+                kind: MaintenanceTaskKind::WindowsOldCleanup,
+                risk_level: "Moderate".to_string(),
+                recommended: false,
+            },
+            MaintenanceTask {
+                id: "driver_store_prune".to_string(),
+                title: "Superseded DriverStore Cleanup (pnputil)".to_string(),
+                description: "Scans DriverStore via pnputil and deletes strictly older, inactive third-party OEM driver copies while preserving active and newest drivers.".to_string(),
+                kind: MaintenanceTaskKind::DriverStorePrune,
+                risk_level: "Moderate".to_string(),
+                recommended: false,
+            },
+            MaintenanceTask {
+                id: "create_restore_point".to_string(),
+                title: "Create Windows System Restore Point".to_string(),
+                description: "Creates a native Windows System Restore checkpoint (SRSetRestorePointW) before major system cleanups or driver pruning.".to_string(),
+                kind: MaintenanceTaskKind::CreateRestorePoint,
+                risk_level: "Safe".to_string(),
+                recommended: false,
+            },
+            MaintenanceTask {
                 id: "network_reset".to_string(),
                 title: "TCP/IP & Winsock Stack Reset".to_string(),
                 description: "Resets the Winsock catalog and TCP/IP stack configuration back to clean system defaults to recover from network protocol corruption.".to_string(),
@@ -145,29 +182,39 @@ impl MaintenanceService {
         };
 
         let start = std::time::Instant::now();
-        let (success, message) = match self.platform.execute_maintenance_task(target.kind) {
-            Ok(msg) => (true, msg),
-            Err(e) => {
-                let helper_op = match target.kind {
-                    MaintenanceTaskKind::WindowsUpdateCacheCleanup => {
-                        Some("clean_software_distribution")
-                    }
-                    MaintenanceTaskKind::SystemIntegrityRepair => Some("system_integrity_repair"),
-                    MaintenanceTaskKind::NetworkStackReset => Some("network_reset"),
-                    MaintenanceTaskKind::SearchIndexRebuild => Some("rebuild_search_index"),
-                    MaintenanceTaskKind::PrintQueuePurge => Some("print_queue_purge"),
-                    MaintenanceTaskKind::AudioServiceReset => Some("audio_service_reset"),
-                    MaintenanceTaskKind::TimeServiceSync => Some("time_service_sync"),
-                    _ => None,
-                };
+        let (success, message) = if target.kind == MaintenanceTaskKind::DriverStorePrune {
+            let res = drivers::prune_superseded_drivers(&[]);
+            (!res.needs_elevation, res.message)
+        } else {
+            match self.platform.execute_maintenance_task(target.kind) {
+                Ok(msg) => (true, msg),
+                Err(e) => {
+                    let helper_op = match target.kind {
+                        MaintenanceTaskKind::WindowsUpdateCacheCleanup => {
+                            Some("clean_software_distribution")
+                        }
+                        MaintenanceTaskKind::WinSxSCleanup => Some("dism_component_cleanup"),
+                        MaintenanceTaskKind::WindowsOldCleanup => Some("windows_old_cleanup"),
+                        MaintenanceTaskKind::CreateRestorePoint => Some("create_restore_point"),
+                        MaintenanceTaskKind::SystemIntegrityRepair => {
+                            Some("system_integrity_repair")
+                        }
+                        MaintenanceTaskKind::NetworkStackReset => Some("network_reset"),
+                        MaintenanceTaskKind::SearchIndexRebuild => Some("rebuild_search_index"),
+                        MaintenanceTaskKind::PrintQueuePurge => Some("print_queue_purge"),
+                        MaintenanceTaskKind::AudioServiceReset => Some("audio_service_reset"),
+                        MaintenanceTaskKind::TimeServiceSync => Some("time_service_sync"),
+                        _ => None,
+                    };
 
-                if let Some(op) = helper_op {
-                    match ElevatedClient::execute_action(op, "") {
-                        Ok(resp) => (resp.success, resp.message),
-                        Err(_) => (false, e.to_string()),
+                    if let Some(op) = helper_op {
+                        match ElevatedClient::execute_action(op, "") {
+                            Ok(resp) => (resp.success, resp.message),
+                            Err(_) => (false, e.to_string()),
+                        }
+                    } else {
+                        (false, e.to_string())
                     }
-                } else {
-                    (false, e.to_string())
                 }
             }
         };

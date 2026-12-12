@@ -289,6 +289,133 @@ fn handle_request(req: ElevatedRequest) -> ElevatedResponse {
             }
         }
 
+        "windows_old_cleanup" => {
+            #[cfg(target_os = "windows")]
+            {
+                use freemydisk_platform::windows::disk_cleanup::{
+                    volume_cache_purge, windows_old_present, VolumeCacheKind,
+                    VolumeCachePurgeStatus,
+                };
+                if !windows_old_present() {
+                    return ElevatedResponse {
+                        success: true,
+                        message: "No previous Windows installation (Windows.old) found."
+                            .to_string(),
+                    };
+                }
+                match volume_cache_purge(VolumeCacheKind::PreviousInstallations, &|| false) {
+                    Ok(purge)
+                        if matches!(
+                            purge.status,
+                            VolumeCachePurgeStatus::Completed
+                                | VolumeCachePurgeStatus::Partial
+                                | VolumeCachePurgeStatus::NothingToPurge
+                        ) =>
+                    {
+                        ElevatedResponse {
+                            success: true,
+                            message: format!(
+                                "Previous Windows installation cleanup finished ({} bytes freed).",
+                                purge.released_bytes
+                            ),
+                        }
+                    }
+                    Ok(purge) => ElevatedResponse {
+                        success: false,
+                        message: format!(
+                            "Previous Windows installation COM cleanup finished with status {:?}.",
+                            purge.status
+                        ),
+                    },
+                    Err(e) => ElevatedResponse {
+                        success: false,
+                        message: format!("Previous Windows installation cleanup failed: {}", e),
+                    },
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                ElevatedResponse {
+                    success: false,
+                    message: "Windows.old cleanup is only supported on Windows.".to_string(),
+                }
+            }
+        }
+
+        "create_restore_point" => {
+            #[cfg(target_os = "windows")]
+            {
+                use freemydisk_platform::windows::disk_cleanup::{
+                    create_restore_point, RestorePointOutcome,
+                };
+                let desc = if req.payload.trim().is_empty() {
+                    "FreeMyDisk before system cleanup"
+                } else {
+                    req.payload.trim()
+                };
+                match create_restore_point(desc) {
+                    Ok(RestorePointOutcome::Created) => ElevatedResponse {
+                        success: true,
+                        message: "Windows System Restore point created successfully.".to_string(),
+                    },
+                    Ok(RestorePointOutcome::NotCreated) => ElevatedResponse {
+                        success: true,
+                        message: "Restore point skipped by Windows (System Restore may be off or a point was already created in the last 24 hours)."
+                            .to_string(),
+                    },
+                    Err(e) => ElevatedResponse {
+                        success: false,
+                        message: format!("Failed to create restore point: {}", e),
+                    },
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                ElevatedResponse {
+                    success: false,
+                    message: "Restore points are only supported on Windows.".to_string(),
+                }
+            }
+        }
+
+        "driver_store_prune" => {
+            // Payload: comma-separated list of validated `oemNN.inf` package names.
+            // Never passes `/force` to pnputil so Windows refuses removal of active drivers.
+            let names: Vec<String> = req
+                .payload
+                .split(',')
+                .map(|s| s.trim().to_ascii_lowercase())
+                .filter(|s| {
+                    s.starts_with("oem")
+                        && s.ends_with(".inf")
+                        && s.len() > 7
+                        && s[3..s.len() - 4].chars().all(|c| c.is_ascii_digit())
+                })
+                .collect();
+            if names.is_empty() {
+                return ElevatedResponse {
+                    success: false,
+                    message: "No valid oemNN.inf driver packages specified.".to_string(),
+                };
+            }
+            let mut removed = 0usize;
+            let mut refused = 0usize;
+            for oem in &names {
+                if cmd_ok("pnputil", &["/delete-driver", oem]) {
+                    removed += 1;
+                } else {
+                    refused += 1;
+                }
+            }
+            ElevatedResponse {
+                success: removed > 0 || refused == 0,
+                message: format!(
+                    "Removed {} superseded driver package(s); {} refused or in use.",
+                    removed, refused
+                ),
+            }
+        }
+
         "sfc_scan" => {
             let output = hidden_cmd("sfc").args(["/scannow"]).output();
             match output {

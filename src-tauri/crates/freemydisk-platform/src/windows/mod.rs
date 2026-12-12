@@ -1,4 +1,5 @@
 pub mod applications;
+pub mod disk_cleanup;
 pub mod maintenance;
 pub mod optimization;
 pub mod privacy;

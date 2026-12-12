@@ -1824,6 +1824,69 @@ async fn uninstall_and_scan(
 }
 
 #[tauri::command]
+async fn scan_superseded_drivers_cmd() -> freemydisk_core::system_maintenance::DriverScanReport {
+    tauri::async_runtime::spawn_blocking(
+        freemydisk_core::system_maintenance::scan_superseded_drivers,
+    )
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn prune_superseded_drivers_cmd(
+    published_names: Vec<String>,
+) -> freemydisk_core::system_maintenance::DriverPruneResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::system_maintenance::prune_superseded_drivers(&published_names)
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn scan_squirrel_old_versions_cmd(
+) -> Vec<freemydisk_core::cleanup::cleaners::squirrel::SquirrelOldVersion> {
+    tauri::async_runtime::spawn_blocking(
+        freemydisk_core::cleanup::cleaners::squirrel::scan_squirrel_old_versions,
+    )
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn clean_squirrel_old_versions_cmd(
+    paths: Vec<String>,
+) -> freemydisk_core::cleanup::cleaners::squirrel::SquirrelCleanResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::cleanup::cleaners::squirrel::clean_squirrel_old_versions(&paths)
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn scan_volume_caches() -> Vec<serde_json::Value> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            freemydisk_platform::windows::disk_cleanup::VolumeCacheKind::ALL
+                .into_iter()
+                .filter_map(|k| {
+                    freemydisk_platform::windows::disk_cleanup::volume_cache_estimate(k).ok()
+                })
+                .filter_map(|e| serde_json::to_value(e).ok())
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Vec::new()
+    }
+}
+
+#[tauri::command]
 fn get_maintenance_tasks() -> Vec<MaintenanceTask> {
     MaintenanceService::new().list_tasks()
 }
@@ -2629,6 +2692,11 @@ pub fn run() {
             scan_conda_cache,
             clean_conda_cache,
             remediate_interrupted_session,
+            scan_superseded_drivers_cmd,
+            prune_superseded_drivers_cmd,
+            scan_squirrel_old_versions_cmd,
+            clean_squirrel_old_versions_cmd,
+            scan_volume_caches,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FreeMyDisk application");

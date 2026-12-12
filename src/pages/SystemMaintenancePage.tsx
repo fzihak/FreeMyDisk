@@ -111,6 +111,14 @@ export const SystemMaintenancePage: React.FC = () => {
         return <Search20Regular />;
       case "update_cache":
         return <Database20Regular />;
+      case "winsxs_cleanup":
+        return <Database20Regular />;
+      case "windows_old_cleanup":
+        return <Clock20Regular />;
+      case "driver_store_prune":
+        return <Wrench20Regular />;
+      case "create_restore_point":
+        return <ShieldCheckmark20Regular />;
       case "network_reset":
         return <ShieldCheckmark20Regular />;
       case "print_queue":

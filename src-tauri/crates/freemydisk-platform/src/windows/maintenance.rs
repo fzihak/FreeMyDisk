@@ -610,6 +610,108 @@ impl PlatformSystemMaintenance for WindowsSystemMaintenanceHandler {
                 Ok("Microsoft Store cache reset command executed successfully.".to_string())
             }
 
+            MaintenanceTaskKind::WinSxSCleanup => {
+                if !crate::windows::is_elevated_windows() {
+                    return Err(PlatformError::ElevationRequired(
+                        "Administrator privileges are required to clean the WinSxS component store."
+                            .to_string(),
+                    ));
+                }
+                if let Ok(purge) = super::disk_cleanup::volume_cache_purge(
+                    super::disk_cleanup::VolumeCacheKind::UpdateCleanup,
+                    &|| false,
+                ) {
+                    match purge.status {
+                        super::disk_cleanup::VolumeCachePurgeStatus::Completed
+                        | super::disk_cleanup::VolumeCachePurgeStatus::Partial
+                            if purge.released_bytes > 0 =>
+                        {
+                            return Ok(format!(
+                                "WinSxS component store cleaned via Windows Disk Cleanup COM ({} freed).",
+                                format_size(purge.released_bytes)
+                            ));
+                        }
+                        super::disk_cleanup::VolumeCachePurgeStatus::NothingToPurge => {
+                            return Ok(
+                                "WinSxS component store has no superseded updates to reclaim."
+                                    .to_string(),
+                            );
+                        }
+                        _ => {}
+                    }
+                }
+                let dism = hidden_cmd("dism.exe")
+                    .args(["/Online", "/Cleanup-Image", "/StartComponentCleanup"])
+                    .output()
+                    .map_err(|e| {
+                        PlatformError::OperationFailed(format!("Failed to invoke dism.exe: {}", e))
+                    })?;
+                if dism.status.success() {
+                    Ok("DISM WinSxS component store cleanup completed successfully.".to_string())
+                } else {
+                    Err(PlatformError::OperationFailed(format!(
+                        "DISM StartComponentCleanup exited with code {}",
+                        dism.status.code().unwrap_or(-1)
+                    )))
+                }
+            }
+
+            MaintenanceTaskKind::WindowsOldCleanup => {
+                if !super::disk_cleanup::windows_old_present() {
+                    return Ok("No previous Windows installation (Windows.old) found.".to_string());
+                }
+                if !crate::windows::is_elevated_windows() {
+                    return Err(PlatformError::ElevationRequired(
+                        "Administrator privileges are required to remove Windows.old.".to_string(),
+                    ));
+                }
+                let purge = super::disk_cleanup::volume_cache_purge(
+                    super::disk_cleanup::VolumeCacheKind::PreviousInstallations,
+                    &|| false,
+                )?;
+                match purge.status {
+                    super::disk_cleanup::VolumeCachePurgeStatus::Completed
+                    | super::disk_cleanup::VolumeCachePurgeStatus::Partial => Ok(format!(
+                        "Removed previous Windows installation via Windows Disk Cleanup COM ({} freed).",
+                        format_size(purge.released_bytes)
+                    )),
+                    super::disk_cleanup::VolumeCachePurgeStatus::NothingToPurge => {
+                        Ok("No previous Windows installation files to purge.".to_string())
+                    }
+                    other => Err(PlatformError::OperationFailed(format!(
+                        "Previous Installations COM cleanup finished with status {:?}",
+                        other
+                    ))),
+                }
+            }
+
+            MaintenanceTaskKind::DriverStorePrune => {
+                if !crate::windows::is_elevated_windows() {
+                    return Err(PlatformError::ElevationRequired(
+                        "Administrator privileges are required to prune superseded driver packages."
+                            .to_string(),
+                    ));
+                }
+                Err(PlatformError::OperationFailed(
+                    "Use freemydisk-core DriverStore pruner for interactive driver selection."
+                        .to_string(),
+                ))
+            }
+
+            MaintenanceTaskKind::CreateRestorePoint => {
+                let outcome =
+                    super::disk_cleanup::create_restore_point("FreeMyDisk before system cleanup")?;
+                match outcome {
+                    super::disk_cleanup::RestorePointOutcome::Created => Ok(
+                        "Windows System Restore point created successfully.".to_string(),
+                    ),
+                    super::disk_cleanup::RestorePointOutcome::NotCreated => Ok(
+                        "Restore point was skipped by Windows (System Restore may be disabled or a point was already created in the last 24 hours)."
+                            .to_string(),
+                    ),
+                }
+            }
+
             MaintenanceTaskKind::SystemIntegrityRepair => {
                 if !crate::windows::is_elevated_windows() {
                     return Err(PlatformError::ElevationRequired(

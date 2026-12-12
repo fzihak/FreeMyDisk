@@ -172,8 +172,150 @@ impl FilesystemLeftoverScanner {
             }
         }
 
+        // Also scan orphaned versioned IDE directories (JetBrains, VS Code/Cursor/Windsurf)
+        let local_root = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+        let roaming_root = std::env::var_os("APPDATA").map(PathBuf::from);
+        results.extend(Self::scan_ide_orphans_in(
+            installed_names,
+            local_root.as_deref(),
+            roaming_root.as_deref(),
+        ));
+
         // Sort descending by size
         results.sort_by_key(|r| std::cmp::Reverse(r.size_bytes));
+        results
+    }
+
+    /// Detects orphaned versioned IDE folders (e.g. old JetBrains IDE caches/configs left
+    /// behind after upgrades or uninstalls, plus orphaned VS Code / Cursor / Windsurf data).
+    pub fn scan_ide_orphans_in(
+        installed_names: &HashSet<String>,
+        local_app_data: Option<&Path>,
+        roaming_app_data: Option<&Path>,
+    ) -> Vec<LeftoverCandidate> {
+        let mut results = Vec::new();
+        let norm_installed: Vec<String> = installed_names
+            .iter()
+            .map(|s| s.to_lowercase().replace(['-', '_', ' ', '.'], ""))
+            .collect();
+
+        let is_installed = |tokens: &[&str]| -> bool {
+            tokens
+                .iter()
+                .any(|tok| norm_installed.iter().any(|app| app.contains(tok)))
+        };
+
+        // 1. JetBrains versioned IDE caches & configs (%LOCALAPPDATA%\JetBrains\* and %APPDATA%\JetBrains\*)
+        const JETBRAINS_PRODUCTS: &[(&str, &[&str])] = &[
+            ("pycharm", &["pycharm"]),
+            ("intellijidea", &["intellijidea", "intellij"]),
+            ("webstorm", &["webstorm"]),
+            ("clion", &["clion"]),
+            ("goland", &["goland"]),
+            ("rider", &["rider"]),
+            ("rustrover", &["rustrover"]),
+            ("datagrip", &["datagrip"]),
+            ("phpstorm", &["phpstorm"]),
+            ("rubymine", &["rubymine"]),
+            ("androidstudio", &["androidstudio"]),
+            ("fleet", &["fleet"]),
+        ];
+
+        for (base_opt, label) in [
+            (local_app_data, "JetBrains Local Cache"),
+            (roaming_app_data, "JetBrains Roaming Config"),
+        ] {
+            let Some(base) = base_opt else {
+                continue;
+            };
+            let jb_dir = base.join("JetBrains");
+            if !jb_dir.is_dir() || freemydisk_platform::is_link_or_reparse_point(&jb_dir) {
+                continue;
+            }
+            let Ok(entries) = std::fs::read_dir(&jb_dir) else {
+                continue;
+            };
+            let mut by_product: std::collections::HashMap<&'static str, Vec<(String, PathBuf)>> =
+                std::collections::HashMap::new();
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_dir() || freemydisk_platform::is_link_or_reparse_point(&p) {
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().to_string();
+                let lower = name.to_lowercase();
+                for &(prod, _) in JETBRAINS_PRODUCTS {
+                    if lower.starts_with(prod) && lower.len() > prod.len() {
+                        by_product.entry(prod).or_default().push((name, p));
+                        break;
+                    }
+                }
+            }
+            for (prod, mut versions) in by_product {
+                let tokens = JETBRAINS_PRODUCTS
+                    .iter()
+                    .find(|(p, _)| *p == prod)
+                    .map(|(_, t)| *t)
+                    .unwrap_or(&[]);
+                let parent_installed = is_installed(tokens);
+                // Sort descending so newest version (e.g. PyCharm2025.2) comes first.
+                versions.sort_by(|a, b| b.0.cmp(&a.0));
+                let skip_count = if parent_installed { 1 } else { 0 };
+                for (ver_name, path) in versions.into_iter().skip(skip_count) {
+                    let (size_bytes, item_count) = Self::calculate_dir_metrics(&path);
+                    if size_bytes >= 512 * 1024 {
+                        let reason = if parent_installed {
+                            format!("{} — superseded older IDE version ({})", label, ver_name)
+                        } else {
+                            format!("{} — orphaned IDE data ({})", label, ver_name)
+                        };
+                        results.push(LeftoverCandidate {
+                            id: format!("fs:{}", path.to_string_lossy()),
+                            path_or_key: path.to_string_lossy().to_string(),
+                            kind: LeftoverKind::Filesystem,
+                            size_bytes,
+                            item_count,
+                            confidence: LeftoverConfidence::Medium,
+                            description: reason,
+                        });
+                    }
+                }
+            }
+        }
+
+        // 2. Orphaned Code/Cursor/Windsurf/VSCodium user-data folders when editor is not installed
+        const EDITORS: &[(&str, &[&str])] = &[
+            ("Cursor", &["cursor"]),
+            ("Windsurf", &["windsurf"]),
+            ("VSCodium", &["vscodium"]),
+            (
+                "Code - Insiders",
+                &["visualstudiocodeinsiders", "codeinsiders"],
+            ),
+        ];
+        if let Some(roaming) = roaming_app_data {
+            for &(dir_name, tokens) in EDITORS {
+                if is_installed(tokens) {
+                    continue;
+                }
+                let p = roaming.join(dir_name);
+                if p.is_dir() && !freemydisk_platform::is_link_or_reparse_point(&p) {
+                    let (size_bytes, item_count) = Self::calculate_dir_metrics(&p);
+                    if size_bytes >= 1024 * 1024 {
+                        results.push(LeftoverCandidate {
+                            id: format!("fs:{}", p.to_string_lossy()),
+                            path_or_key: p.to_string_lossy().to_string(),
+                            kind: LeftoverKind::Filesystem,
+                            size_bytes,
+                            item_count,
+                            confidence: LeftoverConfidence::Low,
+                            description: format!("Orphaned IDE profile data ({})", dir_name),
+                        });
+                    }
+                }
+            }
+        }
+
         results
     }
 
@@ -406,5 +548,41 @@ impl FilesystemLeftoverScanner {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod ide_orphan_tests {
+    use super::*;
+
+    #[test]
+    fn detects_superseded_and_orphaned_jetbrains_ide_dirs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let local = tmp.path().join("Local");
+        let roaming = tmp.path().join("Roaming");
+        let py_old = local.join("JetBrains/PyCharm2023.2");
+        let py_new = local.join("JetBrains/PyCharm2025.1");
+        std::fs::create_dir_all(&py_old).unwrap();
+        std::fs::create_dir_all(&py_new).unwrap();
+        std::fs::write(py_old.join("cache.bin"), vec![0u8; 700 * 1024]).unwrap();
+        std::fs::write(py_new.join("cache.bin"), vec![0u8; 700 * 1024]).unwrap();
+        let ws = local.join("JetBrains/WebStorm2024.1");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::write(ws.join("index.bin"), vec![0u8; 600 * 1024]).unwrap();
+        let tb = local.join("JetBrains/Toolbox");
+        std::fs::create_dir_all(&tb).unwrap();
+        std::fs::write(tb.join("data.bin"), vec![0u8; 900 * 1024]).unwrap();
+
+        let installed = HashSet::from(["jetbrains pycharm 2025.1".to_string()]);
+        let found = FilesystemLeftoverScanner::scan_ide_orphans_in(
+            &installed,
+            Some(&local),
+            Some(&roaming),
+        );
+        let paths: Vec<String> = found.iter().map(|c| c.path_or_key.clone()).collect();
+        assert!(paths.iter().any(|p| p.ends_with("PyCharm2023.2")));
+        assert!(!paths.iter().any(|p| p.ends_with("PyCharm2025.1")));
+        assert!(paths.iter().any(|p| p.ends_with("WebStorm2024.1")));
+        assert!(!paths.iter().any(|p| p.ends_with("Toolbox")));
     }
 }

@@ -252,6 +252,10 @@ pub enum MaintenanceTaskKind {
     AudioServiceReset,
     TimeServiceSync,
     StoreCacheReset,
+    WinSxSCleanup,
+    WindowsOldCleanup,
+    DriverStorePrune,
+    CreateRestorePoint,
     SystemIntegrityRepair,
 }
 

@@ -36,7 +36,7 @@ fn test_maintenance_catalog_and_execution() {
     let service = MaintenanceService::with_platform(platform);
     let tasks = service.list_tasks();
 
-    assert_eq!(tasks.len(), 10);
+    assert_eq!(tasks.len(), 14);
     assert!(tasks.iter().any(|t| t.id == "icon_cache" && t.recommended));
     assert!(tasks.iter().any(|t| t.id == "dns_flush" && t.recommended));
     assert!(tasks
@@ -45,6 +45,18 @@ fn test_maintenance_catalog_and_execution() {
     assert!(tasks
         .iter()
         .any(|t| t.id == "update_cache" && t.recommended));
+    assert!(tasks
+        .iter()
+        .any(|t| t.id == "winsxs_cleanup" && !t.recommended));
+    assert!(tasks
+        .iter()
+        .any(|t| t.id == "windows_old_cleanup" && !t.recommended));
+    assert!(tasks
+        .iter()
+        .any(|t| t.id == "driver_store_prune" && !t.recommended));
+    assert!(tasks
+        .iter()
+        .any(|t| t.id == "create_restore_point" && !t.recommended));
     assert!(tasks
         .iter()
         .any(|t| t.id == "network_reset" && !t.recommended));
