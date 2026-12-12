@@ -1095,8 +1095,8 @@ async fn scan_storage_tree(
         AppScanProgress {
             scan_type: "storage".to_string(),
             stage: format!("Scanning storage hierarchy: {}", path),
-            percent: 25,
-            items_scanned: 1,
+            percent: 2,
+            items_scanned: 0,
             current_path: path.clone(),
             bytes_found: 0,
             is_complete: false,
@@ -1104,11 +1104,54 @@ async fn scan_storage_tree(
     );
 
     let path_clone = path.clone();
+    let app_emitter = app.clone();
     let res = tauri::async_runtime::spawn_blocking(move || {
         let platform = get_platform();
-        let pb = PathBuf::from(path_clone);
-        StorageAnalyzer::scan_directory(&pb, effective_depth, &platform, &cancel_for_task)
-            .map_err(ipc_error)
+        let pb = PathBuf::from(&path_clone);
+        let target_used_bytes = StorageAnalyzer::list_volumes(&platform)
+            .into_iter()
+            .find(|v| {
+                v.mount_point
+                    .trim_end_matches(['\\', '/'])
+                    .eq_ignore_ascii_case(path_clone.trim_end_matches(['\\', '/']))
+            })
+            .map(|v| v.total_bytes.saturating_sub(v.available_bytes))
+            .unwrap_or(0);
+
+        StorageAnalyzer::scan_directory_with_progress(
+            &pb,
+            effective_depth,
+            &platform,
+            &cancel_for_task,
+            |prog| {
+                let pct_by_bytes = prog
+                    .bytes_found
+                    .saturating_mul(95)
+                    .checked_div(target_used_bytes)
+                    .unwrap_or(0)
+                    .min(98) as u8;
+                let pct_by_roots = prog
+                    .completed_roots
+                    .saturating_mul(95)
+                    .checked_div(prog.total_roots)
+                    .unwrap_or(0)
+                    .min(98) as u8;
+                let pct = pct_by_bytes.max(pct_by_roots).clamp(3, 98);
+                let _ = app_emitter.emit(
+                    "scan-progress",
+                    AppScanProgress {
+                        scan_type: "storage".to_string(),
+                        stage: format!("Scanning storage hierarchy: {}", path_clone),
+                        percent: pct,
+                        items_scanned: prog.items_scanned,
+                        current_path: prog.current_path.to_string_lossy().to_string(),
+                        bytes_found: prog.bytes_found,
+                        is_complete: false,
+                    },
+                );
+            },
+        )
+        .map_err(ipc_error)
     })
     .await
     .map_err(ipc_error)?;
@@ -1161,24 +1204,47 @@ async fn scan_heavy_folders(
     let cancel_for_task = cancel.clone();
     let app_emitter = app.clone();
     let res = tauri::async_runtime::spawn_blocking(move || {
-        let pb = PathBuf::from(root);
+        let pb = PathBuf::from(&root);
         let app_emit_cb = app_emitter.clone();
-        HeavyFoldersScanner::scan_heavy_folders_with_progress(
+        let platform = get_platform();
+        let target_used_bytes = StorageAnalyzer::list_volumes(&platform)
+            .into_iter()
+            .find(|v| {
+                v.mount_point
+                    .trim_end_matches(['\\', '/'])
+                    .eq_ignore_ascii_case(root.trim_end_matches(['\\', '/']))
+            })
+            .map(|v| v.total_bytes.saturating_sub(v.available_bytes))
+            .unwrap_or(0);
+        let root_label = root;
+        HeavyFoldersScanner::scan_heavy_folders_streaming(
             &pb,
             effective_min,
             6,
             &cancel_for_task,
-            |current_path, items_scanned, bytes_found| {
-                let pct = ((items_scanned % 99) + 1).min(99) as u8;
+            move |prog| {
+                let pct_by_bytes = prog
+                    .bytes_found
+                    .saturating_mul(95)
+                    .checked_div(target_used_bytes)
+                    .unwrap_or(0)
+                    .min(98) as u8;
+                let pct_by_roots = prog
+                    .completed_roots
+                    .saturating_mul(95)
+                    .checked_div(prog.total_roots)
+                    .unwrap_or(0)
+                    .min(98) as u8;
+                let pct = pct_by_bytes.max(pct_by_roots).clamp(3, 98);
                 let _ = app_emit_cb.emit(
                     "scan-progress",
                     AppScanProgress {
                         scan_type: "heavy_folders".to_string(),
-                        stage: format!("Analyzing directory weights ({} scanned)", items_scanned),
+                        stage: format!("Analyzing heavy folders: {}", root_label),
                         percent: pct,
-                        items_scanned,
-                        current_path: current_path.to_string_lossy().to_string(),
-                        bytes_found,
+                        items_scanned: prog.items_scanned,
+                        current_path: prog.current_path.to_string_lossy().to_string(),
+                        bytes_found: prog.bytes_found,
                         is_complete: false,
                     },
                 );
@@ -1243,7 +1309,9 @@ async fn scan_large_files(
             effective_min,
             &cancel_for_task,
             |current_path, items_scanned, bytes_found| {
-                let pct = ((items_scanned % 99) + 1).min(99) as u8;
+                let pct = (3
+                    + ((items_scanned.saturating_mul(95)) / items_scanned.saturating_add(250_000)))
+                .clamp(3, 98) as u8;
                 let _ = app_emit_cb.emit(
                     "scan-progress",
                     AppScanProgress {
