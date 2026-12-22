@@ -34,7 +34,7 @@
   <g font-family="Segoe UI Variable Display, Segoe UI, Inter, Helvetica, Arial, sans-serif">
     <text x="380" y="168" fill="#ffffff" font-size="76" font-weight="700" letter-spacing="-1.5">FreeMyDisk</text>
     <text x="382" y="218" fill="#cfe7ff" font-size="28" font-weight="400">Reclaim gigabytes on Windows — safely.</text>
-    <text x="382" y="256" fill="#8fb4d8" font-size="20">Trash-first cleaning · crash-safe journal · 120+ cleanup rules · open source</text>
+    <text x="382" y="256" fill="#8fb4d8" font-size="20">Trash-first cleaning · crash-safe journal · 119 cleanup rules · open source</text>
     <g font-size="17" font-weight="600">
       <rect x="382" y="292" width="148" height="38" rx="19" fill="#0078d4"/>
       <text x="456" y="317" fill="#ffffff" text-anchor="middle">Rust + Tauri 2</text>
