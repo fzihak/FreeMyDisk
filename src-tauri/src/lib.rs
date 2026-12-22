@@ -1060,6 +1060,47 @@ async fn force_delete_permanently(
 }
 
 #[tauri::command]
+async fn list_space_snapshots_cmd(
+    root: Option<String>,
+) -> Vec<freemydisk_core::storage::space_changes::SpaceSnapshotSummary> {
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::storage::space_changes::list_snapshots(root.as_deref())
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+async fn compare_space_snapshots_cmd(
+    before_id: Option<String>,
+    beforeId: Option<String>,
+    after_id: Option<String>,
+    afterId: Option<String>,
+) -> Result<freemydisk_core::storage::space_changes::SpaceDiffResult, String> {
+    let b = before_id
+        .or(beforeId)
+        .ok_or_else(|| "Missing before snapshot id".to_string())?;
+    let a = after_id
+        .or(afterId)
+        .ok_or_else(|| "Missing after snapshot id".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::storage::space_changes::compare_snapshots(&b, &a)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
+async fn delete_space_snapshot_cmd(id: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        freemydisk_core::storage::space_changes::delete_snapshot(&id)
+    })
+    .await
+    .map_err(ipc_error)?
+}
+
+#[tauri::command]
 fn get_storage_volumes() -> Result<Vec<StorageVolumeInfo>, String> {
     let platform = get_platform();
     Ok(StorageAnalyzer::list_volumes(&platform))
@@ -1157,6 +1198,9 @@ async fn scan_storage_tree(
     .map_err(ipc_error)?;
 
     if let Ok(ref tree) = res {
+        if let Err(err) = freemydisk_core::storage::space_changes::save_snapshot_from_tree(tree) {
+            log::warn!("Failed to persist space snapshot: {}", err);
+        }
         let _ = app.emit(
             "scan-progress",
             AppScanProgress {
@@ -2641,6 +2685,9 @@ pub fn run() {
             retry_failed_trash,
             force_delete_permanently,
             get_storage_volumes,
+            list_space_snapshots_cmd,
+            compare_space_snapshots_cmd,
+            delete_space_snapshot_cmd,
             scan_heavy_folders,
             cancel_active_scan,
             get_application_icons,

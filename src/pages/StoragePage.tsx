@@ -4,6 +4,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { TreemapCanvas, StorageTreeNode } from "@/components/storage/TreemapCanvas";
 import { useI18nStore } from "@/i18n";
 import { useScanProgress, useScanProgressStore } from "@/stores/scan-progress-store";
+import { SpaceChangesView } from "@/components/storage/SpaceChangesView";
 import { WinUIButton } from "@/components/winui/WinUIButton";
 import { Page, PageHeader, Card, Badge, ProgressBar, FilterTabs, EmptyState } from "@/components/ui";
 import {
@@ -171,7 +172,8 @@ export const StoragePage: React.FC = () => {
   const [scanning, setScanning] = useState<boolean>(false);
   const [maxDepth, setMaxDepth] = useState<number>(3);
   const [currentPath, setCurrentPath] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<"treemap" | "heavy">("treemap");
+  const [activeTab, setActiveTab] = useState<"treemap" | "heavy" | "changes">("treemap");
+  const [snapshotRefresh, setSnapshotRefresh] = useState<number>(0);
 
   // Heavy folders state
   const [heavyResult, setHeavyResult] = useState<HeavyFoldersScanResult | null>(null);
@@ -235,6 +237,7 @@ export const StoragePage: React.FC = () => {
       setDrilldownNode(res);
       setDrillStack([res]);
       setFilterQuery("");
+      setSnapshotRefresh((n) => n + 1);
     } catch (e) {
       console.error("Failed to scan directory:", e);
     } finally {
@@ -484,6 +487,7 @@ export const StoragePage: React.FC = () => {
               label: t.storage.viewHeavy,
               count: fill(t.storage.heavyAtLeast, { size: formatBytes(heavyThreshold) }),
             },
+            { id: "changes" as const, label: "Space Changes" },
           ]}
           value={activeTab}
           onChange={(id) => {
@@ -514,7 +518,16 @@ export const StoragePage: React.FC = () => {
         )}
       </div>
 
-      {activeTab === "heavy" ? (
+      {activeTab === "changes" ? (
+        <SpaceChangesView
+          selectedRoot={selectedVolume || currentPath}
+          onCaptureSnapshot={() => {
+            void handleScan(selectedVolume || currentPath);
+          }}
+          capturing={scanning}
+          refreshToken={snapshotRefresh}
+        />
+      ) : activeTab === "heavy" ? (
         scanningHeavy ? (
           <ScanProgressCard
             scanType="heavy_folders"
