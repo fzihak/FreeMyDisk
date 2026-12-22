@@ -21,7 +21,6 @@ paths = [
     { path = "${local_app_data}/Opera Software/Opera Stable/Cache/Cache_Data/*", matcher = "glob" },
     { path = "${local_app_data}/Opera Software/Opera GX Stable/Cache/Cache_Data/*", matcher = "glob" },
     { path = "${local_app_data}/Opera Software/Opera Stable/GPUCache/*", matcher = "glob" },
-    { path = "${local_app_data}/Opera Software/Opera GX Stable/GPUCache/*", matcher = "glob" },
     { path = "${local_app_data}/Opera Software/Opera Stable/ShaderCache/*", matcher = "glob" },
     { path = "${local_app_data}/Opera Software/Opera GX Stable/ShaderCache/*", matcher = "glob" },
     { path = "${app_data}/Opera Software/Opera Stable/Cache/*", matcher = "glob" },

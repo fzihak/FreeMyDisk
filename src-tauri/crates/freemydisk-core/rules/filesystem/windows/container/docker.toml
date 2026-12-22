@@ -19,8 +19,7 @@ conditions = [
 paths = [
     { path = "${app_data}/Docker Desktop/Cache/*", matcher = "glob" },
     { path = "${app_data}/Docker Desktop/Code Cache/*", matcher = "glob" },
-    { path = "${app_data}/Docker Desktop/GPUCache/*", matcher = "glob" },
-    { path = "${local_app_data}/Docker/log/*", matcher = "glob" }
+    { path = "${app_data}/Docker Desktop/GPUCache/*", matcher = "glob" }
 ]
 
 [disposal]
