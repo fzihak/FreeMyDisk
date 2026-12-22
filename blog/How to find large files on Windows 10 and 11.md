@@ -189,7 +189,7 @@ Finding a large file is the easy part. Deciding what to do with it is where peop
 
 ![FreeMyDisk Large Files Finder listing the largest files across all drives](media/freemydisk-large-files.png)
 
-FreeMyDisk also includes a **treemap** of your drive, a **duplicate finder** and **122 cleanup rules** for app, browser, developer and AI caches. It has no telemetry, no ads and no account.
+FreeMyDisk also includes a **treemap** of your drive, a **duplicate finder** and **119 cleanup rules** for app, browser, developer and AI caches. It has no telemetry, no ads and no account.
 
 ## Summary
 

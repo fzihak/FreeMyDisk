@@ -180,7 +180,7 @@ What you can move is the big data **inside** AppData, using each app's own setti
 
 [FreeMyDisk](https://github.com/fzihak/FreeMyDisk) is a free, open-source disk cleaner for Windows 10 and 11, designed around the rules in this guide. Instead of offering "delete AppData folders", it knows **which folder belongs to which app** and **which parts are cache**:
 
-- **122 cleanup rules** that target only the cache, log and temp folders of browsers, chat apps, game launchers, developer tools and AI apps, inside AppData and elsewhere. Settings, saves, passwords and profiles are protected.
+- **119 cleanup rules** that target only the cache, log and temp folders of browsers, chat apps, game launchers, developer tools and AI apps, inside AppData and elsewhere. Settings, saves, passwords and profiles are protected.
 - Every item shows **the app that owns it** and a **risk label**, so a folder name you don't recognise is never a mystery.
 - If an app is running, its locked files are **skipped**, and FreeMyDisk offers to close the app first.
 - **Apps & Leftovers** lists your installed apps, uninstalls the ones you choose and then scans for the folders and registry entries they left behind, so you can remove leftovers with confidence.

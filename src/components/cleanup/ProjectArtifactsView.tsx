@@ -381,13 +381,13 @@ export const ProjectArtifactsView: React.FC = () => {
         <LiveScanProgressWidget
           scanType="projects"
           title={t.projectArtifacts.scanning}
-          subtitle="Searching for software build artifacts (node_modules, target, .gradle, bin, obj)..."
+          subtitle={t.projectArtifacts.scanningDesc}
         />
       ) : cleaning ? (
         <LiveScanProgressWidget
           scanType="disposal"
-          title="Cleaning developer build artifacts..."
-          subtitle="Recycling selected project build folders"
+          title={t.projectArtifacts.cleaning}
+          subtitle={t.projectArtifacts.cleaningDesc}
           showCancel={false}
         />
       ) : null}

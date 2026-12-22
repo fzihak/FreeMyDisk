@@ -178,7 +178,7 @@ Storage Sense works best as part of a simple routine:
 
 [FreeMyDisk](https://github.com/fzihak/FreeMyDisk) is a free, open-source disk cleaner for Windows 10 and 11 that covers the gaps Storage Sense leaves, with the same safety-first approach:
 
-- **122 cleanup rules** for browsers, chat and music apps, game launchers, developer tools, Docker and WSL, and AI apps, plus the Windows temporary categories.
+- **119 cleanup rules** for browsers, chat and music apps, game launchers, developer tools, Docker and WSL, and AI apps, plus the Windows temporary categories.
 - A **large file finder**, a **duplicate finder** and a **treemap**, to find the space no automatic rule can judge for you.
 - A **risk label and owning app** for every item, and big or valuable caches are never selected for you.
 - **Recycle Bin first**, which works well with Storage Sense: FreeMyDisk moves items to the Recycle Bin, and Storage Sense empties them after the number of days you chose.

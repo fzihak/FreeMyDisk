@@ -229,7 +229,7 @@ When a guide, forum post or "optimizer" suggests deleting any of these, close th
 
 ## How FreeMyDisk does all of this
 
-We built FreeMyDisk because doing the steps above by hand is slow and easy to get wrong. It knows where 122 apps and Windows components keep data they can rebuild, and it applies the same caution this guide does:
+We built FreeMyDisk because doing the steps above by hand is slow and easy to get wrong. It knows where 119 apps and Windows components keep data they can rebuild, and it applies the same caution this guide does:
 
 - everything goes to the **Recycle Bin** by default;
 - every deletion is written to a **crash-safe journal** before anything is touched;

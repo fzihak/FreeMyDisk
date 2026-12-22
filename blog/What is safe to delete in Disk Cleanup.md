@@ -195,7 +195,7 @@ You can clean these by hand, folder by folder. Our guides on [freeing up disk sp
 
 [FreeMyDisk](https://github.com/fzihak/FreeMyDisk) is a free, open-source disk cleaner for Windows 10 and 11 that picks up where Disk Cleanup stops. It works the way this guide does: it tells you what something is before it removes it.
 
-- **122 cleanup rules** for Windows, browsers, chat apps, game launchers, developer tools and AI apps.
+- **119 cleanup rules** for Windows, browsers, chat apps, game launchers, developer tools and AI apps.
 - **A risk label on every item**, so you can see at a glance what is safe, what to check and what to leave alone. Big or valuable caches, such as AI models and package caches, are never selected for you.
 - **Recycle Bin first.** Everything FreeMyDisk removes goes to the Recycle Bin by default, so a cleanup can always be undone.
 - **A crash-safe journal** records each step before it happens, and files that are in use are skipped instead of forced.

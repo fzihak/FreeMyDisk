@@ -190,7 +190,7 @@ On a PC with 32 or 64 GB of RAM, double or quadruple those numbers. Shrinking th
 
 For everything else, FreeMyDisk does the tedious part:
 
-- **122 cleanup rules** for temporary files, update caches, crash dumps, browsers, apps, developer tools and AI apps.
+- **119 cleanup rules** for temporary files, update caches, crash dumps, browsers, apps, developer tools and AI apps.
 - A **treemap and a large file finder** that show what is really filling your drive.
 - A **risk label** on every item, and big or valuable caches are never selected for you.
 - **Recycle Bin first** and a **crash-safe journal**, so every cleanup can be undone.

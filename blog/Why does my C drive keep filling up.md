@@ -195,7 +195,7 @@ Windows itself, `Program Files` and AppData should stay on C:. Moving them with 
 [FreeMyDisk](https://github.com/fzihak/FreeMyDisk) is a free, open-source disk cleaner for Windows 10 and 11, built to answer exactly this question: *where did my space go, and what is safe to do about it?*
 
 - The **Dashboard** and **Space Visualizer** treemap show what is using your drive at a glance.
-- **122 cleanup rules** cover the causes in this guide: Windows temporary files and update downloads, crash dumps and shader caches, 16 browsers, chat and music apps, game launchers, developer tools and AI apps.
+- **119 cleanup rules** cover the causes in this guide: Windows temporary files and update downloads, crash dumps and shader caches, 16 browsers, chat and music apps, game launchers, developer tools and AI apps.
 - **Windows Optimizer** lists WSL distributions, Docker and Hyper-V disks, and compacts WSL virtual disks.
 - **Large Files** and **Duplicate Files** find what no automatic rule can judge.
 - Every item has a **risk label** and the **app that owns it**, removals go to the **Recycle Bin first**, and a **crash-safe journal** records each step. No telemetry, no ads, no account.

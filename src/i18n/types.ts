@@ -370,6 +370,9 @@ export interface TranslationSchema {
     subtitle: string;
     scanButton: string;
     scanning: string;
+    scanningDesc: string;
+    cleaning: string;
+    cleaningDesc: string;
     cleanSelected: string;
     threshold: string;
     filter: string;

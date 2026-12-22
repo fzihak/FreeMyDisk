@@ -229,7 +229,7 @@ No. Pausing or blocking updates saves a few gigabytes at most, and it leaves you
 
 [FreeMyDisk](https://github.com/fzihak/FreeMyDisk) is a free, open-source disk cleaner for Windows 10 and 11. Its **Windows Update Download Cache** rule finds the files in `SoftwareDistribution\Download`, shows how much space they use, and removes them through its small administrator helper after a Windows UAC prompt. You don't have to stop services or type commands.
 
-- Windows Update leftovers sit next to **122 other cleanup rules**: temporary files, thumbnails, crash dumps, browsers, apps, developer tools and AI caches.
+- Windows Update leftovers sit next to **119 other cleanup rules**: temporary files, thumbnails, crash dumps, browsers, apps, developer tools and AI caches.
 - Each item shows a **risk label** and the app that owns it, so you know what you are removing.
 - Files that are **in use are skipped**, never forced, so a running update is not interrupted.
 - It has **no telemetry, no ads and no account**.

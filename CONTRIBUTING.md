@@ -36,7 +36,7 @@ First of all — thank you. FreeMyDisk exists to give everyone a disk cleaner th
 | 🧪 **Use it and report problems** | Run FreeMyDisk on your PC, then [open a bug report](https://github.com/fzihak/FreeMyDisk/issues/new?template=bug_report.yml) with what you did and what happened. | None |
 | 💡 **Share ideas and feedback** | Something confusing, slow or missing? [Suggest a feature](https://github.com/fzihak/FreeMyDisk/issues/new?template=feature_request.yml). | None |
 | 🧩 **Request or write a cleanup rule** | Tell us which app's cache we should clean ([rule request](https://github.com/fzihak/FreeMyDisk/issues/new?template=cleanup_rule.yml)), or write the rule yourself — it's ~20 lines of TOML. | Basic |
-| 🌍 **Translate** | Improve one of the 9 included languages, or add a new one. | Basic |
+| 🌍 **Translate** | Improve one of the 10 included languages, or add a new one. | Basic |
 | 📝 **Improve docs** | README, this guide, code comments, screenshots. | Basic |
 | 🦀 **Write code** | Fix a bug or build a feature in Rust (engine) or React/TypeScript (UI). | Rust or TS |
 | 👀 **Review and triage** | Reproduce reported bugs, test pull requests, help other users in issues. | Any |

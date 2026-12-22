@@ -3,6 +3,32 @@
 All notable changes to FreeMyDisk are listed here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.4] - 2026-12-22
+
+Large drives scan with less memory, and FreeMyDisk speaks Russian. Installed
+copies offer the update automatically.
+
+### Fixed: scanning large drives
+- **Scans of very large drives no longer use up memory.** Large Files, Space
+  Visualizer and Heaviest Folders keep the list of waiting folders small.
+- **Space Visualizer and Heaviest Folders show live progress** while they
+  scan, instead of appearing stuck.
+
+### Added
+- **Russian.** FreeMyDisk is now available in 10 languages.
+
+### Changed: cleanup rules
+- **Rules that covered the same folders twice are merged**, so nothing is
+  listed twice. There are now 119 rules instead of 122, and they
+  cover the same folders.
+
+### Fixed
+- The remaining English messages in the project cleanup, the recovery banner
+  and the page loader are translated.
+
+Thanks to [@AlexZander85](https://github.com/AlexZander85) for the scanner,
+Russian and cleanup rule changes.
+
 ## [1.0.3] - 2026-12-03
 
 Fixes Uninstall & Hunt. Installed copies offer the update automatically.
@@ -208,6 +234,7 @@ The first public release.
 - No ads, no accounts and no telemetry. The only network request is the
   update check, which you can turn off.
 
+[1.0.4]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.4
 [1.0.3]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.3
 [1.0.2]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.2
 [1.0.1]: https://github.com/fzihak/FreeMyDisk/releases/tag/v1.0.1

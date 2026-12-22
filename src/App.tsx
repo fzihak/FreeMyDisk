@@ -9,6 +9,7 @@ import { ToastContainer } from "@/components/shared/ToastContainer";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { useUpdaterStore } from "@/stores/updater-store";
 import { useSettingsStore } from "@/stores/settings-store";
+import { useI18nStore } from "@/i18n";
 
 // Lazy-loaded secondary pages to minimize cold start footprint and RAM usage
 const HistoryPage = React.lazy(() => import("@/pages/HistoryPage").then((m) => ({ default: m.HistoryPage })));
@@ -23,12 +24,15 @@ const SystemMaintenancePage = React.lazy(() => import("@/pages/SystemMaintenance
 const PrivacyPage = React.lazy(() => import("@/pages/PrivacyPage").then((m) => ({ default: m.PrivacyPage })));
 const OptimizationPage = React.lazy(() => import("@/pages/OptimizationPage").then((m) => ({ default: m.OptimizationPage })));
 
-const PageLoadingFallback: React.FC = () => (
-  <div className="flex flex-col items-center justify-center h-full min-h-[360px] text-[var(--text-secondary)] space-y-3">
-    <div className="w-7 h-7 rounded-full border-2 border-[#0078d4]/30 border-t-[#0078d4] animate-spin" />
-    <span className="text-xs font-medium tracking-wide opacity-80">Loading module...</span>
-  </div>
-);
+const PageLoadingFallback: React.FC = () => {
+  const { t } = useI18nStore();
+  return (
+    <div className="flex flex-col items-center justify-center h-full min-h-[360px] text-[var(--text-secondary)] space-y-3">
+      <div className="w-7 h-7 rounded-full border-2 border-[#0078d4]/30 border-t-[#0078d4] animate-spin" />
+      <span className="text-xs font-medium tracking-wide opacity-80">{t.common.loading}</span>
+    </div>
+  );
+};
 
 export const App: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<NavTab>("dashboard");

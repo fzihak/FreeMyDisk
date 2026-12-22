@@ -199,7 +199,7 @@ Clearing six browsers and their profiles one by one gets tedious. [FreeMyDisk](h
 - **Open browsers are detected.** If a browser is running, its locked files are skipped, and FreeMyDisk offers to close it so the cache can be cleaned.
 - **Recycle Bin first**, a **crash-safe journal**, and **no telemetry, no ads and no account**.
 
-It also covers the rest of your PC: Windows temporary files, chat and game apps, developer tools and AI caches, with 122 cleanup rules in total.
+It also covers the rest of your PC: Windows temporary files, chat and game apps, developer tools and AI caches, with 119 cleanup rules in total.
 
 ## Summary
 

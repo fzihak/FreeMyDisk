@@ -33,7 +33,7 @@
 
 <img src="docs/media/demo.webp" alt="FreeMyDisk demo: scanning junk, finding large files and duplicates, switching themes" width="100%" />
 
-<sub>Scan 122 cleanup rules → review what was found → find large files and duplicates → switch themes. Large Files and Duplicates show sample data in this clip.</sub>
+<sub>Scan 119 cleanup rules → review what was found → find large files and duplicates → switch themes. Large Files and Duplicates show sample data in this clip.</sub>
 
 </div>
 
@@ -52,7 +52,7 @@ Everything goes to the **Recycle Bin** first. Every deletion is written to a **c
 <td width="50%" valign="top">
 
 ### ⚡ Fast, because it's Rust
-A full scan of **122 cleanup rules takes ~9 s**. Large files across 5 drives in **under a minute**. Duplicates are confirmed with **BLAKE3** after cheap size and sample checks, so it only reads what it has to.
+A full scan of **119 cleanup rules takes ~9 s**. Large files across 5 drives in **under a minute**. Duplicates are confirmed with **BLAKE3** after cheap size and sample checks, so it only reads what it has to.
 
 </td>
 </tr>
@@ -79,7 +79,7 @@ No mystery "registry issues found!". Every item shows what it is, which app owns
 | | Tool | What it does |
 | :---: | :--- | :--- |
 | 🏠 | **Dashboard** | Drive health at a glance, one-click **Clean Now** that only takes what can succeed right now, Recycle Bin, memory, and low-space rescue. |
-| 🧹 | **Deep Cleanup** | **122 rules** for Windows, browsers, apps, developer tools and AI caches — each with risk level, owner app and size. Developer project artifacts (`node_modules`, `target`, build caches) and AI model caches have their own views. |
+| 🧹 | **Deep Cleanup** | **119 rules** for Windows, browsers, apps, developer tools and AI caches — each with risk level, owner app and size. Developer project artifacts (`node_modules`, `target`, build caches) and AI model caches have their own views. |
 | 🗺️ | **Space Visualizer** | Interactive treemap of any drive or folder, plus a list of the heaviest folders. |
 | 📦 | **Large Files** | Finds the biggest files on every drive, sorted and filterable. System files (`pagefile.sys`, `hiberfil.sys`) and app data are never offered. |
 | 👯 | **Duplicates** | Byte-identical duplicates with a keep/delete choice per copy. Hard links count as 0 bytes saved, and it never removes every copy. |
@@ -192,7 +192,7 @@ default_action = "permanent"
 protect_subpaths = ["*/Users/*"]
 ```
 
-Drop a file into [`src-tauri/crates/freemydisk-core/rules/`](src-tauri/crates/freemydisk-core/rules) and open a pull request. Your favourite app's cache could be rule #123.
+Drop a file into [`src-tauri/crates/freemydisk-core/rules/`](src-tauri/crates/freemydisk-core/rules) and open a pull request. Your favourite app's cache could be rule #120.
 
 ---
 
@@ -230,11 +230,11 @@ Needs Rust (stable), Node.js 20+, pnpm 9+ and the Visual Studio C++ build tools.
 ## 🗺️ Roadmap
 
 - [x] Windows 10 / 11 release with signed in-app updates
-- [x] 122 cleanup rules incl. developer and AI caches
+- [x] 119 cleanup rules incl. developer and AI caches
 - [ ] `winget install FreeMyDisk`
 - [ ] Scheduled background cleaning
 - [ ] macOS and Linux
-- [ ] More languages for the UI (9 already included — help translating!)
+- [ ] More languages for the UI (10 already included — help translating!)
 
 ---
 

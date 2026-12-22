@@ -201,7 +201,7 @@ WinSxS gets a lot of attention because it lives in `C:\Windows` and looks huge. 
 
 [FreeMyDisk](https://github.com/fzihak/FreeMyDisk) is a free, open-source disk cleaner for Windows 10 and 11, built on the same rule this guide follows: never touch what Windows needs to run. It never removes anything from `WinSxS`, `System32` or other protected system folders. It focuses on the space that is actually safe to reclaim:
 
-- **122 cleanup rules** for Windows temporary files, update download caches, crash dumps, browsers, apps, developer tools and AI apps.
+- **119 cleanup rules** for Windows temporary files, update download caches, crash dumps, browsers, apps, developer tools and AI apps.
 - **A risk label and the owning app** for every item, so you know exactly what each one is.
 - A **large file finder**, a **duplicate finder** and a **treemap** that show where the space really went.
 - **Recycle Bin first** and a **crash-safe journal**, so any cleanup can be undone.

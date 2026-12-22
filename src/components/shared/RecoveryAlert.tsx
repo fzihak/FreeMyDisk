@@ -78,7 +78,7 @@ export const RecoveryAlert: React.FC<RecoveryAlertProps> = ({ onNavigateToHistor
           </WinUIButton>
           <button
             onClick={handleDismiss}
-            aria-label="Close recovery banner"
+            aria-label={t.common.dismiss}
             className="w-7 h-7 flex items-center justify-center rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--fill-subtle)] transition-colors cursor-pointer"
           >
             <Dismiss16Regular className="w-4 h-4" />
