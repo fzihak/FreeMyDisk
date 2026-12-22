@@ -97,8 +97,26 @@ impl ProjectArtifactScanner {
         for path in artifact_paths {
             if !path.exists()
                 || crate::cleanup::protected_paths::ProtectedPathRegistry::is_protected(path)
+                || crate::cleanup::protected_paths::ProtectedPathRegistry::is_reparse_point(path)
             {
                 continue;
+            }
+            // Re-verify Git safety right before deletion: never delete tracked folders.
+            if super::git_safety::inspect_path_git_status(path)
+                == super::git_safety::GitArtifactStatus::Tracked
+            {
+                log::warn!("Refusing to clean git-tracked path: {:?}", path);
+                continue;
+            }
+            // Back up small .env* files if this artifact belongs to a linked Git worktree.
+            if let Some(parent) = path.parent() {
+                if parent.join(".git").is_file() {
+                    let backup_root = lock_dir
+                        .parent()
+                        .unwrap_or(lock_dir)
+                        .join("worktree-backups");
+                    let _ = super::git_safety::backup_worktree_env_files(parent, &backup_root);
+                }
             }
             let is_dir = path.is_dir();
             // Measured, so the result reports what actually went to the Recycle Bin.

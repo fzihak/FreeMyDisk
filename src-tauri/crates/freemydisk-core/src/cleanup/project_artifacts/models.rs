@@ -1,3 +1,4 @@
+use super::git_safety::{GitArtifactStatus, SafetyTier};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -13,6 +14,14 @@ pub struct ProjectArtifact {
     pub rebuild_command: Option<String>,
     pub staleness_days: u32,
     pub selected: bool,
+    #[serde(default)]
+    pub safety_tier: SafetyTier,
+    #[serde(default)]
+    pub git_status: GitArtifactStatus,
+    #[serde(default)]
+    pub has_cachedir_tag: bool,
+    #[serde(default)]
+    pub has_active_lock: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,6 +32,10 @@ pub struct ProjectMatch {
     pub artifacts: Vec<ProjectArtifact>,
     pub total_reclaimable_bytes: u64,
     pub last_modified_days_ago: u32,
+    #[serde(default)]
+    pub is_worktree: bool,
+    #[serde(default)]
+    pub git_branch: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
