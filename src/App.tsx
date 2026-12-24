@@ -1,4 +1,6 @@
 import React, { useEffect, useState, Suspense } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { Sidebar, NavTab } from "@/components/layout/Sidebar";
 import { TitleBar } from "@/components/layout/TitleBar";
 import { UpdateBanner } from "@/components/shared/UpdateBanner";
@@ -36,6 +38,37 @@ const PageLoadingFallback: React.FC = () => {
 
 export const App: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<NavTab>("dashboard");
+  const [analyzeRequest, setAnalyzeRequest] = useState<{ path: string; nonce: number } | null>(null);
+
+  const openStorageAnalyze = (targetPath: string) => {
+    setAnalyzeRequest((prev) => ({ path: targetPath, nonce: (prev?.nonce ?? 0) + 1 }));
+    setCurrentTab("storage");
+  };
+
+  useEffect(() => {
+    invoke<string | null>("take_pending_analyze_path_cmd")
+      .then((pending) => {
+        if (pending) {
+          openStorageAnalyze(pending);
+        }
+      })
+      .catch(() => {});
+
+    let unlisten: (() => void) | null = null;
+    listen<string>("freemydisk-open-analyze", (ev) => {
+      if (ev.payload) {
+        openStorageAnalyze(ev.payload);
+      }
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
   // The sidebar remembers whether it was collapsed, and starts collapsed in a
   // narrow window so the page keeps enough room.
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -77,7 +110,13 @@ export const App: React.FC = () => {
       case "cleanup":
         return <CleanupPage />;
       case "storage":
-        return <StoragePage />;
+        return (
+          <StoragePage
+            initialPath={analyzeRequest?.path}
+            autoScan={Boolean(analyzeRequest)}
+            navNonce={analyzeRequest?.nonce}
+          />
+        );
       case "large_files":
         return <LargeFilesPage />;
       case "duplicates":

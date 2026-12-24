@@ -7,7 +7,10 @@ use freemydisk_core::cleanup::disposal::{DisposalEngine, DisposalItemResult, Dis
 use freemydisk_core::cleanup::plan::CleanupPlan;
 use freemydisk_core::cleanup::rule_engine::{RuleEngine, RuleScanSummary};
 use freemydisk_core::filesystem::journal::{CrashRecoveryJournal, JournalRecord};
-use freemydisk_core::optimization::{OptimizationOverview, OptimizationService};
+use freemydisk_core::optimization::{
+    get_explorer_menu_status, parse_analyze_arg, set_explorer_menu_enabled, ExplorerMenuStatus,
+    OptimizationOverview, OptimizationService,
+};
 use freemydisk_core::privacy::{PrivacyScanResult, PrivacyService};
 use freemydisk_core::shared::progress::AppScanProgress;
 use freemydisk_core::startup::{StartupItem, StartupService};
@@ -2453,6 +2456,29 @@ async fn clean_conda_cache() -> Result<u64, String> {
     .map_err(ipc_error)?
 }
 
+/// Pending folder or drive path passed via `--analyze <path>` (e.g. from the
+/// Windows Explorer context menu), consumed once the frontend mounts.
+#[derive(Default)]
+struct PendingAnalyzePath(Mutex<Option<String>>);
+
+#[tauri::command]
+fn get_explorer_menu_status_cmd() -> ExplorerMenuStatus {
+    get_explorer_menu_status()
+}
+
+#[tauri::command]
+fn set_explorer_menu_enabled_cmd(
+    enabled: bool,
+    title: Option<String>,
+) -> Result<ExplorerMenuStatus, String> {
+    set_explorer_menu_enabled(enabled, title.as_deref())
+}
+
+#[tauri::command]
+fn take_pending_analyze_path_cmd(state: State<'_, PendingAnalyzePath>) -> Option<String> {
+    state.0.lock().ok().and_then(|mut slot| slot.take())
+}
+
 /// Hides the window, cancels running scans and disposals, waits for them to stop
 /// at an item boundary, flushes the journal and exits.
 fn shut_down_gracefully(app: &AppHandle) {
@@ -2532,8 +2558,15 @@ pub fn run() {
     }
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(target_path) = parse_analyze_arg(&args) {
+                if let Ok(mut slot) = app.state::<PendingAnalyzePath>().0.lock() {
+                    *slot = Some(target_path.clone());
+                }
+                let _ = app.emit("freemydisk-open-analyze", target_path);
+            }
             if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
                 let _ = window.show();
                 let _ = window.set_focus();
             }
@@ -2588,6 +2621,11 @@ pub fn run() {
                     Err(e) => log::warn!("Could not settle staged copies: {}", e),
                 }
             }
+            if let Some(target_path) = parse_analyze_arg(std::env::args()) {
+                if let Ok(mut slot) = app.state::<PendingAnalyzePath>().0.lock() {
+                    *slot = Some(target_path);
+                }
+            }
             if let Some(window) = app.get_webview_window("main") {
                 if let Some(icon) = app.default_window_icon() {
                     let _ = window.set_icon(icon.clone());
@@ -2629,6 +2667,7 @@ pub fn run() {
         .manage(UninstallStop::default())
         .manage(LargeFileScanRegistry::default())
         .manage(ArtifactScanRegistry::default())
+        .manage(PendingAnalyzePath::default())
         .invoke_handler(tauri::generate_handler![
             trim_process_memory,
             get_virtualization_overview,
@@ -2697,6 +2736,9 @@ pub fn run() {
             scan_conda_cache,
             clean_conda_cache,
             remediate_interrupted_session,
+            get_explorer_menu_status_cmd,
+            set_explorer_menu_enabled_cmd,
+            take_pending_analyze_path_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FreeMyDisk application");

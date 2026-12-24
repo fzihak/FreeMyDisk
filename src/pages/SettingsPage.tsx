@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import {
   Settings20Regular,
   ShieldCheckmark20Regular,
@@ -14,6 +15,7 @@ import {
   QuestionCircle20Regular,
   Sparkle20Filled,
   ErrorCircle20Regular,
+  FolderOpen20Regular,
 } from "@fluentui/react-icons";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -27,6 +29,15 @@ import { APP_VERSION } from "@/version";
 const REPO_URL = "https://github.com/fzihak/FreeMyDisk";
 
 type ThemeId = "dark" | "night" | "light";
+
+interface ExplorerMenuStatus {
+  enabled: boolean;
+  menu_title: string;
+  registered_executable: string | null;
+  current_executable: string;
+  executable_matches: boolean;
+  classic_menu_enabled: boolean;
+}
 
 /** One Windows 11 style setting row: icon tile, title and description, control on the right. */
 const SettingRow: React.FC<{
@@ -95,6 +106,31 @@ export const SettingsPage: React.FC = () => {
 
   const { checkForUpdates, isChecking, updateAvailable, version } = useUpdaterStore();
   const [manualCheckMsg, setManualCheckMsg] = useState<string | null>(null);
+  const [explorerMenu, setExplorerMenu] = useState<ExplorerMenuStatus | null>(null);
+  const [explorerMenuBusy, setExplorerMenuBusy] = useState(false);
+  const [explorerMenuError, setExplorerMenuError] = useState<string | null>(null);
+
+  useEffect(() => {
+    invoke<ExplorerMenuStatus>("get_explorer_menu_status_cmd")
+      .then((status) => setExplorerMenu(status))
+      .catch(() => {});
+  }, []);
+
+  const handleToggleExplorerMenu = async (enabled: boolean) => {
+    setExplorerMenuBusy(true);
+    setExplorerMenuError(null);
+    try {
+      const updated = await invoke<ExplorerMenuStatus>("set_explorer_menu_enabled_cmd", {
+        enabled,
+        title: "Analyze with FreeMyDisk",
+      });
+      setExplorerMenu(updated);
+    } catch (e) {
+      setExplorerMenuError(String(e));
+    } finally {
+      setExplorerMenuBusy(false);
+    }
+  };
 
   const handleCheckUpdates = async () => {
     setManualCheckMsg(null);
@@ -292,6 +328,46 @@ export const SettingsPage: React.FC = () => {
             description={t.settings.exclusionsDesc}
             control={<Badge tone="success">{t.common.enabled}</Badge>}
           />
+          <SettingRow
+            icon={<FolderOpen20Regular />}
+            title="Windows Explorer context menu"
+            description="Add “Analyze with FreeMyDisk” to right-click menus for folders, folder backgrounds, and drives (per-user HKCU, no administrator rights required)."
+            control={
+              <div className="flex items-center gap-2">
+                {explorerMenu?.enabled && !explorerMenu.executable_matches && (
+                  <WinUIButton
+                    variant="subtle"
+                    size="sm"
+                    disabled={explorerMenuBusy}
+                    onClick={() => handleToggleExplorerMenu(true)}
+                  >
+                    Update path
+                  </WinUIButton>
+                )}
+                <WinUIToggle
+                  checked={Boolean(explorerMenu?.enabled)}
+                  disabled={explorerMenuBusy || !explorerMenu}
+                  onChange={handleToggleExplorerMenu}
+                />
+              </div>
+            }
+          >
+            {(explorerMenuError || (explorerMenu?.enabled && !explorerMenu.classic_menu_enabled)) && (
+              <div className="space-y-1.5 text-xs">
+                {explorerMenuError && (
+                  <div className="flex items-center gap-1.5 text-[var(--danger)]">
+                    <ErrorCircle20Regular className="w-4 h-4 shrink-0" />
+                    <span>{explorerMenuError}</span>
+                  </div>
+                )}
+                {explorerMenu?.enabled && !explorerMenu.classic_menu_enabled && (
+                  <div className="text-[var(--text-muted)]">
+                    On Windows 11, per-user shell verbs appear under “Show more options” unless Classic Context Menu is enabled in Optimization.
+                  </div>
+                )}
+              </div>
+            )}
+          </SettingRow>
         </Card>
       </div>
 

@@ -1,3 +1,9 @@
+pub mod explorer_menu;
+
+pub use explorer_menu::{
+    get_explorer_menu_status, parse_analyze_arg, set_explorer_menu_enabled, ExplorerMenuStatus,
+};
+
 use freemydisk_platform::{get_platform, PlatformOptimization};
 use serde::{Deserialize, Serialize};
 
